@@ -1,0 +1,832 @@
+[
+ {
+  "name": "burn: weekly resets in 14h with 43% left",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": true,
+   "reserve": false,
+   "unknown": false,
+   "pace": 2,
+   "left": 43,
+   "burnUntil": 1800050400000
+  }
+ },
+ {
+  "name": "no burn: resets in 40h, past the 36h limit",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800144000000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1.806,
+   "left": 43
+  }
+ },
+ {
+  "name": "burn: resets in exactly 36h",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800129600000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": true,
+   "reserve": false,
+   "unknown": false,
+   "pace": 2,
+   "left": 43,
+   "burnUntil": 1800129600000
+  }
+ },
+ {
+  "name": "no burn: only 5% left",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 95,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 5,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 0.6,
+   "left": 5
+  }
+ },
+ {
+  "name": "burn: exactly minLeft",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 90,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 10,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": true,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1.2,
+   "left": 10,
+   "burnUntil": 1800050400000
+  }
+ },
+ {
+  "name": "ahead of pace clamps to 0.5",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 90,
+   "resetsAt": 1800504000000,
+   "windowMinutes": 10080,
+   "headroom": 10,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 0.5,
+   "left": 10
+  }
+ },
+ {
+  "name": "on pace",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 50,
+   "resetsAt": 1800302400000,
+   "windowMinutes": 10080,
+   "headroom": 50,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 50
+  }
+ },
+ {
+  "name": "a passed reset is fresh",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 80,
+   "resetsAt": 1799999400000,
+   "windowMinutes": 10080,
+   "headroom": 20,
+   "updatedAt": 1799998200000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 100
+  }
+ },
+ {
+  "name": "a reset that had passed when the reading was taken keeps the usage",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 80,
+   "resetsAt": 1799996400000,
+   "windowMinutes": 10080,
+   "headroom": 20,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 20
+  }
+ },
+ {
+  "name": "a 5-hour window never burns and has no pace",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 20,
+   "resetsAt": 1800010800000,
+   "windowMinutes": 300,
+   "headroom": 80,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 80
+  }
+ },
+ {
+  "name": "an unknown window never burns and has no pace",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 20,
+   "resetsAt": 1800010800000,
+   "windowMinutes": null,
+   "headroom": 80,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 80
+  }
+ },
+ {
+  "name": "an unknown reset never burns and has no pace",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 20,
+   "resetsAt": null,
+   "windowMinutes": 10080,
+   "headroom": 80,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 80
+  }
+ },
+ {
+  "name": "blocked never burns",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1800000000000,
+   "blocked": true
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 2,
+   "left": 43
+  }
+ },
+ {
+  "name": "an exhausted short window (headroom 0) never burns",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 0,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 2,
+   "left": 43
+  }
+ },
+ {
+  "name": "unknown headroom still burns",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": null,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": true,
+   "reserve": false,
+   "unknown": false,
+   "pace": 2,
+   "left": 43,
+   "burnUntil": 1800050400000
+  }
+ },
+ {
+  "name": "burn switched off",
+  "now": 1800000000000,
+  "settings": {
+   "burn": {
+    "enabled": false,
+    "hours": 36,
+    "minLeft": 10
+   },
+   "pace": true,
+   "reserve": {
+    "cursor": {
+     "keep": 50
+    }
+   }
+  },
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 2,
+   "left": 43
+  }
+ },
+ {
+  "name": "pace switched off",
+  "now": 1800000000000,
+  "settings": {
+   "burn": {
+    "enabled": true,
+    "hours": 36,
+    "minLeft": 10
+   },
+   "pace": false,
+   "reserve": {
+    "cursor": {
+     "keep": 50
+    }
+   }
+  },
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": true,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 43,
+   "burnUntil": 1800050400000
+  }
+ },
+ {
+  "name": "protected: never burns, pace never above 1",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 20,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 43200,
+   "headroom": 80,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 80
+  }
+ },
+ {
+  "name": "protected: reserve at the boundary",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 50,
+   "resetsAt": 1801080000000,
+   "windowMinutes": 43200,
+   "headroom": 50,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": true,
+   "unknown": false,
+   "pace": 1,
+   "left": 50
+  }
+ },
+ {
+  "name": "protected: just under the boundary",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 49.9,
+   "resetsAt": 1801080000000,
+   "windowMinutes": 43200,
+   "headroom": 50.1,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 50.1
+  }
+ },
+ {
+  "name": "protected: ahead of pace is demoted",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 40,
+   "resetsAt": 1802160000000,
+   "windowMinutes": 43200,
+   "headroom": 60,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 0.72,
+   "left": 60
+  }
+ },
+ {
+  "name": "protected: keep 0 is reserve only when full",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 100,
+   "resetsAt": 1800360000000,
+   "windowMinutes": 43200,
+   "headroom": 0,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": 0,
+  "expect": {
+   "burn": false,
+   "reserve": true,
+   "unknown": false,
+   "pace": 0.5,
+   "left": 0
+  }
+ },
+ {
+  "name": "protected: keep 0 at 99% is not reserve",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 99,
+   "resetsAt": 1800360000000,
+   "windowMinutes": 43200,
+   "headroom": 1,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": 0,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 0.5,
+   "left": 1
+  }
+ },
+ {
+  "name": "protected: a passed reset is fresh, not reserve",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 90,
+   "resetsAt": 1799999400000,
+   "windowMinutes": 43200,
+   "headroom": 10,
+   "updatedAt": 1799998200000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 1,
+   "left": 100
+  }
+ },
+ {
+  "name": "protected: a reset of 0 keeps the usage and the reserve",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 90,
+   "resetsAt": 0,
+   "windowMinutes": 43200,
+   "headroom": 10,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": true,
+   "unknown": false,
+   "pace": 1,
+   "left": 10
+  }
+ },
+ {
+  "name": "protected: an old reading past its share stays in reserve until the reset",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "cursor",
+   "plan": null,
+   "usedPercent": 80,
+   "resetsAt": 1800864000000,
+   "windowMinutes": 43200,
+   "headroom": 20,
+   "updatedAt": 1799992800000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": true,
+   "unknown": false,
+   "pace": 1,
+   "left": 20
+  }
+ },
+ {
+  "name": "protected: an old reading under its share is unknown",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "cursor",
+   "plan": null,
+   "usedPercent": 30,
+   "resetsAt": 1800864000000,
+   "windowMinutes": 43200,
+   "headroom": 70,
+   "updatedAt": 1799992800000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": true,
+   "pace": 1,
+   "left": null
+  }
+ },
+ {
+  "name": "protected: an old reading whose reset has passed is unknown",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "cursor",
+   "plan": null,
+   "usedPercent": 80,
+   "resetsAt": 1799999940000,
+   "windowMinutes": 43200,
+   "headroom": 20,
+   "updatedAt": 1799992800000
+  },
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": true,
+   "pace": 1,
+   "left": null
+  }
+ },
+ {
+  "name": "protected: no reading",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": null,
+  "protectedKeep": 50,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": true,
+   "pace": 1,
+   "left": null
+  }
+ },
+ {
+  "name": "no reading",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": null,
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": true,
+   "pace": 1,
+   "left": null
+  }
+ },
+ {
+  "name": "a reading over an hour old is unknown",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1799996340000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": true,
+   "pace": 1,
+   "left": null
+  }
+ },
+ {
+  "name": "a reading exactly an hour old still counts",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1799996400000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": true,
+   "reserve": false,
+   "unknown": false,
+   "pace": 2,
+   "left": 43,
+   "burnUntil": 1800050400000
+  }
+ },
+ {
+  "name": "usedPercent unknown",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": null,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 40,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": true,
+   "pace": 1,
+   "left": null
+  }
+ },
+ {
+  "name": "used over 100 clamps",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 120,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 0,
+   "updatedAt": 1800000000000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": false,
+   "pace": 0.5,
+   "left": 0
+  }
+ },
+ {
+  "name": "a reading stamped more than five minutes ahead is unknown",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1800000300001
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": true,
+   "pace": 1,
+   "left": null
+  }
+ },
+ {
+  "name": "a reading stamped five minutes ahead still counts",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 57,
+   "resetsAt": 1800050400000,
+   "windowMinutes": 10080,
+   "headroom": 43,
+   "updatedAt": 1800000300000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": true,
+   "reserve": false,
+   "unknown": false,
+   "pace": 2,
+   "left": 43,
+   "burnUntil": 1800050400000
+  }
+ },
+ {
+  "name": "an old reading of an unprotected plan is unknown even when full",
+  "now": 1800000000000,
+  "settings": null,
+  "reading": {
+   "id": "default",
+   "plan": "Ultra",
+   "usedPercent": 100,
+   "resetsAt": 1800086400000,
+   "windowMinutes": 10080,
+   "headroom": 0,
+   "updatedAt": 1799992800000
+  },
+  "protectedKeep": null,
+  "expect": {
+   "burn": false,
+   "reserve": false,
+   "unknown": true,
+   "pace": 1,
+   "left": null
+  }
+ }
+]

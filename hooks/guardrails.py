@@ -7,7 +7,7 @@ A command rule matches where a command starts (after && || ; | & ( and newlines,
 leading VAR=value), only when that command runs under the rule's folder. Heredoc bodies and comments never match.
 
   guardrails.py learn (--match REGEX | --path REGEX) --why "what breaks; what to do instead" [--dir FOLDER]
-                      [--action warn|stop|queue|deny] [--queue NAME] [--user-approved]
+                      [--action warn|stop|queue|deny] [--queue NAME] [--user-approved] [--must-match CMD --must-not-match CMD]
         warn  (default) it runs, and the session is told why first
         stop  it is blocked before it runs: the session is told what could break and the recommended fix, checks
               whether the edge case applies, then either fixes it, tells the user, or runs `ack` and retries
@@ -15,6 +15,8 @@ leading VAR=value), only when that command runs under the rule's folder. Heredoc
         deny  blocked outright; only with --user-approved, when the user asked for a hard block
   guardrails.py ack ID "what I checked"      after a stop: confirm the edge case does not apply (30 min, this session)
   guardrails.py test "COMMAND" [--cwd DIR]   which rules a command would hit, before you learn a new one
+  guardrails.py check                        re-run stored examples
+  guardrails.py pretool                      PreToolUse hook for deny and stop rules only
   guardrails.py list [--dir FOLDER] [--all]  active rules (with --all, retired ones too)
   guardrails.py retire ID "reason"           turn a rule off, keeping it on record
 
@@ -40,6 +42,12 @@ RISKY = re.compile(r'(?:git\s+(?:push|merge|rebase|reset|checkout\s+--|clean)|gh
                    r'make\s+\S*(?:deploy|release|migrat)|gcloud|firebase|terraform|kubectl|helm|docker\s+push|'
                    r'npm\s+publish|\S*migrat|alembic|psql|flyway|rm\s+-rf)', re.I)
 ASSIGN = re.compile(r'(?:[A-Za-z_]\w*=\S*|env|command|nohup|time|sudo|exec)\s+')
+WRAPPER = re.compile(r'(?:\S*/)?(?:bash|sh|zsh|dash|eval|env|timeout|nice|xargs|find)\s')
+OPTION_ARGS = {'timeout': ('-k', '--kill-after', '-s', '--signal'), 'nice': ('-n', '--adjustment'),
+               'env': ('-u', '--unset', '-C', '--chdir'),
+               'xargs': ('-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '-J', '-R', '-S',
+                         '--arg-file', '--delimiter', '--max-lines', '--max-args', '--max-procs',
+                         '--max-chars', '--process-slot-var')}
 NESTED_REPEAT = re.compile(r'\((?:[^()\\]|\\.)*[+*}|](?:[^()\\]|\\.)*\)\s*[+*{]')  # (a+)+ and (a|aa)+
 MATCH_SECONDS = 2
 MAX_PATTERN, MAX_SEGMENT = 200, 400
@@ -154,6 +162,93 @@ def command_starts(command, cwd=None):
     return segs
 
 
+def inner_commands(text, here):
+    """Only -c and eval interpret shell syntax. Keep argv boundaries for the other wrappers."""
+    if not WRAPPER.match(text) and not ASSIGN.match(text):
+        return
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        return
+    i = 0
+    while i < len(words):                              # VAR="a b" assignments, then sudo/time/... and their flags
+        word = words[i]
+        if re.match(r'^[A-Za-z_]\w*=', word):
+            i += 1
+        elif word in ('command', 'nohup', 'time', 'sudo', 'exec'):
+            i += 1
+            while i < len(words) and words[i].startswith('-') and words[i] != '--':
+                i += 2 if word == 'sudo' and re.fullmatch(r'-[A-Za-z]*[ughpCDRTUrt]', words[i]) else 1
+            i += words[i:i + 1] == ['--']
+        else:
+            break
+    if i >= len(words):
+        return
+    word = words[i]
+    if i:
+        # What is left is a command start of its own. The plain-text strip in strip_assign() cannot see past a
+        # quoted value with a space in it, or a flag such as `sudo -E`.
+        yield shlex.join(words[i:]), here
+    prog, args = os.path.basename(word), words[i + 1:]
+    if prog in ('bash', 'sh', 'zsh', 'dash'):
+        i = 0
+        while i < len(args) - 1:
+            opt = args[i]
+            takes = len(re.findall('[oO]', opt)) if re.fullmatch(r'[-+][a-zA-Z]+', opt) else 0   # -o pipefail
+            if re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', opt):
+                if i + 1 + takes < len(args):
+                    yield from command_starts(args[i + 1 + takes], here)
+                return
+            if opt in ('--rcfile', '--init-file'):
+                takes = 1
+            if not opt.startswith(('-', '+')) or opt == '--':
+                return
+            i += 1 + takes
+    elif prog == 'eval':
+        yield from command_starts(' '.join(args[1:] if args[:1] == ['--'] else args), here)
+    elif prog == 'find':
+        start = None
+        for i, word in enumerate(args):
+            if start is None and word in ('-exec', '-execdir'):
+                start = i + 1
+            elif start is not None and (word == ';' or word == '+' and args[i - 1] == '{}'):
+                yield shlex.join(args[start:i]), here
+                start = None
+        if start is not None and args[start:]:
+            yield shlex.join(args[start:]), here
+    elif prog in OPTION_ARGS:
+        i = 0
+        while i < len(args) and args[i].startswith('-'):
+            opt = args[i]
+            i += 1
+            if opt == '--':
+                break
+            if prog == 'env' and opt.startswith('--chdir=') and here:
+                here = os.path.normpath(os.path.join(here, opt.split('=', 1)[1]))
+            if opt in OPTION_ARGS[prog]:
+                if prog == 'env' and opt in ('-C', '--chdir') and here and i < len(args):
+                    here = os.path.normpath(os.path.join(here, args[i]))
+                i += 1
+        if prog == 'timeout':
+            i += 1  # duration
+        if prog == 'env':
+            while i < len(args) and re.match(r'^[A-Za-z_]\w*=', args[i]):
+                i += 1
+        if i < len(args):
+            yield shlex.join(args[i:]), here
+
+
+def expanded_starts(command, cwd):
+    segs = command_starts(command, cwd)
+    pending = segs
+    for _ in range(12):  # bound work on deeply nested input
+        pending = [inner for text, here in pending for inner in inner_commands(text, here)]
+        if not pending:
+            break
+        segs.extend(pending)
+    return segs
+
+
 def unsafe_pattern(pattern):
     if len(pattern) > MAX_PATTERN:
         return f'longer than {MAX_PATTERN} characters'
@@ -189,7 +284,7 @@ def matching(command, cwd, rules=None):
     rules = [r for r in (load() if rules is None else rules) if isinstance(r.get('match'), str)]
     if not rules:
         return []
-    segs = command_starts(command, os.path.realpath(cwd) if cwd else None)
+    segs = expanded_starts(command, os.path.realpath(cwd) if cwd else None)
     hits = []
     for r in rules:
         for text, here in segs:
@@ -290,6 +385,34 @@ def evaluate_path(path, sid):
     return decide(bounded(path_matching, path), f'edit {path}', sid, f'editing {os.path.basename(path)}')
 
 
+def pretool(_args):
+    try:
+        data = json.load(sys.stdin)
+        sid, ti = data.get('session_id'), data.get('tool_input')
+        if not isinstance(sid, str) or not sid or not isinstance(ti, dict):
+            return 0
+        rules = [r for r in load() if r.get('action') in ('deny', 'stop')]
+        cwd = data.get('cwd') or os.getcwd()
+        if data.get('tool_name') == 'Bash':
+            command = ti.get('command') or ''
+            hits = bounded(matching, command, cwd, rules)
+            verdict = decide(hits, command, sid, 'running this command')
+        elif data.get('tool_name') in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit'):
+            path = ti.get('file_path') or ti.get('notebook_path')
+            if not isinstance(path, str) or not path:
+                return 0
+            hits = bounded(path_matching, os.path.join(cwd, path), rules)
+            verdict = decide(hits, f'edit {path}', sid, f'editing {os.path.basename(path)}')
+        else:
+            return 0
+        if verdict and verdict[0] == 'deny':
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                                                     'permissionDecisionReason': verdict[1]}}))
+    except Exception:
+        pass  # a broken hook lets the call through
+    return 0
+
+
 def failure_nudge(command, cwd):
     """For PostToolUseFailure: invite a lesson when a risky command failed and no rule covers it yet."""
     if not command or bounded(matching, command, cwd):
@@ -335,7 +458,7 @@ def learn(args):
     match, path, why, action = o.get('--match'), o.get('--path'), o.get('--why'), o.get('--action', 'warn')
     if not (match or path) or (match and path) or not why or action not in ACTIONS:
         print('usage: learn (--match REGEX | --path REGEX) --why TEXT [--dir FOLDER] [--action warn|stop|queue|deny] '
-              '[--queue NAME] [--user-approved]')
+              '[--queue NAME] [--user-approved] [--must-match CMD --must-not-match CMD]')
         return 2
     problem = unsafe_pattern(match or path)
     if problem:
@@ -354,6 +477,16 @@ def learn(args):
               'or ask the user and add --user-approved.')
         return 2
     folder = os.path.realpath(os.path.expanduser(o['--dir'])) if o.get('--dir') else None
+    tests = {k: o[flag] for k, flag in (('must_match', '--must-match'), ('must_not_match', '--must-not-match'))
+             if flag in o}
+    if tests or '--must-match' in args or '--must-not-match' in args:
+        if len(tests) != 2:
+            print('refused: supply both --must-match and --must-not-match')
+            return 2
+        problem = rule_check({'match': match, 'path': path, 'dir': folder, 'tests': tests})
+        if problem:
+            print(f'refused: {problem}')
+            return 2
     sid = claims.current_session()
     name = claims.live_sessions().get(sid, 'user') if sid else 'user'
     key = 'match' if match else 'path'
@@ -362,6 +495,8 @@ def learn(args):
                 and r.get(key) == (match or path) and r.get('dir') == folder and r.get('action', 'warn') == action
                 and (action != 'queue' or r.get('queue') == o.get('--queue'))]
         if same:
+            if tests:
+                same[0]['tests'] = tests
             print(f'already covered by {same[0].get("id")} [{same[0].get("action", "warn")}]: {same[0].get("why")}')
             return 0
         n = 1 + max((int(r['id'][1:]) for r in s.data['rules'] if isinstance(r, dict)
@@ -370,6 +505,8 @@ def learn(args):
                 'learned': claims.stamp(time.time()), 'hits': 0}
         if action == 'queue':
             rule['queue'] = o['--queue']
+        if tests:
+            rule['tests'] = tests
         s.data['rules'].append(rule)
     print(f'learned g{n} [{action}] under {folder or "everywhere"}: {why}')
     return 0
@@ -414,6 +551,49 @@ def test(args):
     return 0
 
 
+def rule_check(rule):
+    tests = rule.get('tests')
+    if not tests:
+        return None
+    cwd = rule.get('dir') or os.getcwd()
+    try:
+        problem = unsafe_pattern(rule.get('match') or rule.get('path'))
+        if problem:
+            return problem
+        for name, want in (('must_match', True), ('must_not_match', False)):
+            if name not in tests:
+                continue
+            if rule.get('match'):
+                hits = bounded(matching, tests[name], cwd, [rule])
+            else:
+                hits = bounded(path_matching, os.path.join(cwd, tests[name]), [rule])
+            if bool(hits) != want:
+                return f'--{name.replace("_", "-")} failed for {tests[name]!r}'
+    except (TooSlow, TypeError, ValueError):
+        return 'invalid or timed out guardrail test'
+
+
+def check_rules(_args):
+    try:
+        with open(RULES) as f:
+            rules = json.load(f)['rules']
+        if not isinstance(rules, list):
+            raise ValueError('rules must be a list')
+    except FileNotFoundError:
+        print(f'no rules file at {RULES}: nothing to check')
+        return 0
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        print(f'cannot check rules: {e}')
+        return 1
+    bad = [f'{r.get("id")}: {msg}' for r in rules if isinstance(r, dict) and not r.get('retired')
+           for msg in [rule_check(r)] if msg]
+    if bad:
+        print('\n'.join(bad))
+        return 1
+    print('all stored guardrail test pairs pass')
+    return 0
+
+
 def show(args):
     o, _ = opts(args)
     try:
@@ -451,7 +631,8 @@ def retire(args):
 
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('list', [])
-    commands = {'learn': learn, 'ack': ack, 'test': test, 'list': show, 'retire': retire}
+    commands = {'learn': learn, 'ack': ack, 'test': test, 'list': show, 'retire': retire,
+                'check': check_rules, 'pretool': pretool}
     if cmd not in commands:
         print(__doc__)
         sys.exit(2)

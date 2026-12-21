@@ -1,0 +1,101 @@
+{
+  "_about": "Builder pools for second_opinion.py (owner, 5 Dec 2026: use every model about equally; Cursor was kept for the Grok bot; 15 Dec 2026: Cursor, GPT-6.3 Astra and Gemini Neon build too). `--ladder pool:frontend` (or backend, bulk) tries the pool's routes least-used first, counting successful builds (--write runs; reviews are logged but not counted) over the last window_days by meter (one plan's quota: agy Gemini models share one meter, agy Claude another). A weight of 2 takes twice the share; weight 0 is a reserve, tried only after every other route failed. Folder policy still applies: routes the folder does not allow are dropped. `second_opinion.py --usage` shows the counts and each pool's order now. Usage log: ~/.local/state/claude-multimodel/route-usage.jsonl. Usage-aware since 22 Dec 2026 (owner): when the MonoCode app has a fresh usage reading (its harness-quota.json), a plan that resets soon with room left is tried first until it is used up, each weight is scaled by its plan's pace (percent left over time left, 0.5x to 2x), and a protected harness (Cursor: the owner's Grok access depends on Cursor usage) is never used up and is held back once it has used its share, on a named route too (SECOND_OPINION_USE_RESERVE=1 overrides for one run). Those switches live in MonoCode: Settings > Models and roles > Usage. `weights` below sets one weight per model for every pool, over the pool's own number.",
+  "window_days": 7,
+  "weights": {},
+  "pools": {
+    "frontend": [
+      {
+        "route": "agy:gemini-4-neon-high",
+        "weight": 1
+      },
+      {
+        "route": "agy:claude-opus-5-5-high",
+        "weight": 1
+      },
+      {
+        "route": "dsh:deepseek-flash",
+        "weight": 1
+      },
+      {
+        "route": "opencode:openrouter/z-ai/glm-5.4",
+        "weight": 0.5
+      },
+      {
+        "route": "codex:gpt-6.3-astra",
+        "weight": 1,
+        "why": "owner, 15 Dec 2026: use Astra, Cursor and Neon for execution too"
+      },
+      {
+        "route": "cursor:composer-2.5",
+        "weight": 1,
+        "why": "owner, 15 Dec 2026: use Astra, Cursor and Neon for execution too"
+      }
+    ],
+    "backend": [
+      {
+        "route": "codex:gpt-6.1-sol",
+        "weight": 1
+      },
+      {
+        "route": "agy:gemini-4-carbon-high",
+        "weight": 1
+      },
+      {
+        "route": "dsh:deepseek-flash",
+        "weight": 1
+      },
+      {
+        "route": "opencode:openrouter/qwen/qwen4-max",
+        "weight": 0.5
+      },
+      {
+        "route": "codex:gpt-6.3-astra",
+        "weight": 1,
+        "why": "owner, 15 Dec 2026: use Astra, Cursor and Neon for execution too"
+      },
+      {
+        "route": "agy:gemini-4-neon-high",
+        "weight": 1,
+        "why": "owner, 15 Dec 2026: use Astra, Cursor and Neon for execution too"
+      },
+      {
+        "route": "cursor:composer-2.5",
+        "weight": 1,
+        "why": "owner, 15 Dec 2026: use Astra, Cursor and Neon for execution too"
+      }
+    ],
+    "bulk": [
+      {
+        "route": "dsh:deepseek-flash",
+        "weight": 1
+      },
+      {
+        "route": "agy:gemini-4-carbon-high",
+        "weight": 1
+      },
+      {
+        "route": "agy:claude-sonnet-5-5-low",
+        "weight": 1
+      },
+      {
+        "route": "opencode:openrouter/z-ai/glm-5.4",
+        "weight": 0.5
+      },
+      {
+        "route": "codex:gpt-6.3-astra",
+        "weight": 1,
+        "why": "owner, 15 Dec 2026: use Astra, Cursor and Neon for execution too"
+      },
+      {
+        "route": "agy:gemini-4-neon-high",
+        "weight": 1,
+        "why": "owner, 15 Dec 2026: use Astra, Cursor and Neon for execution too"
+      },
+      {
+        "route": "cursor:composer-2.5",
+        "weight": 1,
+        "why": "owner, 15 Dec 2026: use Astra, Cursor and Neon for execution too"
+      }
+    ]
+  }
+}

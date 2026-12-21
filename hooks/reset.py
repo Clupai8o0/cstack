@@ -11,6 +11,7 @@ command into the agent's own kitty window, and the SessionStart hook loads the h
   reset.py context         agent: how full its own context is, and how often it was compacted
   reset.py stop            Stop hook: starts a queued reset, detached, and returns at once
   reset.py session-start   SessionStart hook (clear|compact): loads the handoff after a reset this script started
+  reset.py precompact      PreCompact hook: mark the project handoff before an automatic compaction
   reset.py fire FILE       internal: waits for the turn to settle, types the command, then the continue prompt
   reset.py status          queued and recent resets
   reset.py off | on        kill switch for every session
@@ -26,7 +27,7 @@ kitty socket plus window id, since every kitty instance numbers its windows from
 time, so another session rewriting the shared handoff.md cannot leak into this one.
 """
 import glob, hashlib, json, os, re, subprocess, sys, time
-from datetime import datetime
+from datetime import datetime, timezone
 
 STATE = os.path.expanduser('~/.local/state/claude-reset')
 OFF = os.path.join(STATE, 'off')
@@ -99,7 +100,11 @@ def win_path(key):
 
 
 def project_root(cwd):
-    r = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+    try:
+        r = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'], capture_output=True, text=True,
+                           timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return cwd
     return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else cwd
 
 
@@ -476,6 +481,38 @@ def context():
           f'(auto-compact at {window or "?"}k)')
 
 
+def precompact():
+    import fcntl
+    data = json.load(sys.stdin)
+    cwd = data.get('cwd')
+    if data.get('trigger', 'auto') != 'auto' or not isinstance(cwd, str) or not os.path.isdir(cwd):
+        return
+    root = project_root(cwd)
+    folder = os.path.join(root, '.claude')
+    handoff = os.path.join(folder, 'handoff.md')
+    # Only in a project: a session started in the home folder must not get a handoff inside ~/.claude.
+    if os.path.islink(folder) or not (os.path.exists(os.path.join(root, '.git')) or os.path.isfile(handoff)):
+        return
+    os.makedirs(folder, exist_ok=True)
+    # Fixed width, so refreshing the marker never rewrites the session's notes.
+    marker = datetime.now(timezone.utc).strftime('<!-- precompact: %Y-%m-%dT%H:%M:%S.%fZ -->').encode()
+    with os.fdopen(os.open(handoff, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600), 'r+b') as f:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        old = os.fstat(f.fileno())
+        body = f.read()
+        found = re.search(rb'(?m)^<!-- precompact: [\dT:.-]{26}Z -->\r?$', body)
+        if found:
+            f.seek(found.start())
+            f.write(marker)
+        else:
+            f.write((b'\n' if body and not body.endswith(b'\n') else b'') + marker + b'\n')
+        f.flush()
+        if body:  # a marker alone must not make stale notes fresh enough for /clear
+            os.utime(f.fileno(), ns=(old.st_atime_ns, old.st_mtime_ns))
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreCompact', 'additionalContext':
+                      f'Auto-compact is about to run. Refresh done, left, branch and commands in {handoff}.'}}))
+
+
 def status():
     print('agent resets:', 'OFF' if os.path.exists(OFF) else 'on')
     for name in sorted(os.listdir(STATE)) if os.path.isdir(STATE) else []:
@@ -498,6 +535,8 @@ def main():
             stop()
         elif cmd == 'session-start':
             session_start()
+        elif cmd == 'precompact':
+            precompact()
         elif cmd == 'fire':
             fire(sys.argv[2])
         elif cmd == 'context':

@@ -19,6 +19,7 @@ Key = path relative to the worktree root, so the same file in two worktrees coun
   claims.py note --clear       remove that note
   claims.py release [DIR]      from inside a session: drop its claims and note in the repo at DIR
   claims.py failure            PostToolUseFailure hook for Bash: after a risky command fails, suggests a guardrail
+  claims.py guard-commit       git pre-commit hook: refuse staged files claimed by another live session
   (queues.py and guardrails.py in this folder are checked from the same PreToolUse hook)
   claims.py closeout           from inside a session: what it still holds (claims, notes, queue places) before closing
   claims.py history [-n N] [--grep TEXT] [DIR]
@@ -32,6 +33,11 @@ A claim or note expires after EXPIRE_H hours without an edit, or as soon as its 
 Codex sessions register themselves through codex_hook.py and are treated exactly like Claude ones.
 """
 import fcntl, glob, json, os, re, shlex, subprocess, sys, time
+import pwd
+try:  # the account's real home: a sandboxed run may set a throwaway $HOME (second_opinion.py gives agy one that holds
+    ACCOUNT_HOME = pwd.getpwuid(os.getuid()).pw_dir  # only its login), and registries must stay where every session looks
+except (KeyError, OSError):
+    ACCOUNT_HOME = os.path.expanduser('~')
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
@@ -42,12 +48,15 @@ except Exception:  # without it, fall back to a bare pid check rather than break
 
 EXPIRE_H = 4
 NOTE_EVERY = 3  # turns with edits a session may take before the Stop hook asks for a fresh note
-REGISTRIES = [os.path.expanduser('~/.claude/sessions'), os.path.expanduser('~/.claude-exec/sessions'),  # main, cx
-              os.path.expanduser('~/.codex/agent-sessions'),  # codex   } none of these four writes a registry,
-              os.path.expanduser('~/.local/state/opencode/agent-sessions'),  # opencode } so agent_hook.py writes
-              os.path.expanduser('~/.dsh/agent-sessions'),  # dsh     } one for them
-              os.path.expanduser('~/.kimi-code/agent-sessions'),  # kimi    }
-              os.path.expanduser('~/.grok/agent-sessions')]  # grok    }
+REGISTRIES = [os.path.join(ACCOUNT_HOME, '.claude/sessions'), os.path.join(ACCOUNT_HOME, '.claude-exec/sessions'),  # main, cx
+              os.path.join(ACCOUNT_HOME, '.codex/agent-sessions'),  # codex
+              os.path.join(ACCOUNT_HOME, '.codex-plus/agent-sessions'),  # codex-plus (second ChatGPT login)
+              os.path.join(ACCOUNT_HOME, '.codex-3/agent-sessions'),  # codex-3 (third ChatGPT login)
+              os.path.join(ACCOUNT_HOME, '.local/state/opencode/agent-sessions'),  # opencode } none of these write a
+              os.path.join(ACCOUNT_HOME, '.dsh/agent-sessions'),  # dsh     } registry themselves, so agent_hook.py
+              os.path.join(ACCOUNT_HOME, '.kimi-code/agent-sessions'),  # kimi    } writes one for them
+              os.path.join(ACCOUNT_HOME, '.grok/agent-sessions'),  # grok    }
+              os.path.join(ACCOUNT_HOME, '.gemini/agent-sessions')]  # agy (Antigravity CLI) }
 INDEX_DIR = os.environ.get('CLAIMS_STATE_DIR') or os.path.expanduser('~/.local/state/claude-claims')  # <sessionId>.stores: every store a session wrote to
 INPLACE_HINT = re.compile(r'\b(?:g?sed|perl)\b[\s\S]*?(?:\s-[A-Za-z]*[iI]|--in-place)')
 
@@ -68,20 +77,252 @@ def repo_of(path):
     return os.path.realpath(top), os.path.join(common, 'claude-claims.json')
 
 
+def is_relay(d):
+    return isinstance(d, dict) and ('monocodeRelay' in d or str(d.get('pidDomain') or '').startswith('relay:'))
+
+
+# True once live_sessions() could not see every registry: a hook inside second_opinion.py's sandbox (AGENT_SANDBOXED=1,
+# or a registry it may not list). Liveness is then unknown, so prune() keeps other sessions' unexpired entries
+# instead of dropping them as dead, and their claims still count as conflicts.
+PARTIAL_VIEW = False
+
+
 def live_sessions():
     """sessionId -> name for every session whose process is still running and was not replaced by a reused pid."""
+    global PARTIAL_VIEW
     live = {}
+    if os.environ.get('AGENT_SANDBOXED') == '1':
+        PARTIAL_VIEW = True
     for reg in REGISTRIES:
+        try:
+            os.listdir(reg)
+        except PermissionError:
+            PARTIAL_VIEW = True
+            continue
+        except OSError:
+            continue
         for f in glob.glob(os.path.join(reg, '*.json')):
             try:
-                d = json.load(open(f))
+                with open(f) as fh:
+                    d = json.load(fh)
+                if is_relay(d):
+                    continue  # a MonoCode relay proxy for a session on another machine
                 os.kill(int(d['pid']), 0)
                 if 'procStart' in d and not is_same_claude(d):
                     continue
                 live[d['sessionId']] = d.get('name') or str(d['pid'])
+            except PermissionError:
+                PARTIAL_VIEW = True   # an entry we may not read, or a process we may not signal: it may be alive
+                continue
             except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 continue
     return live
+
+
+def other_claims(repo, sid):
+    """Unexpired claims in this worktree only. Read the atomic snapshot without taking the write lock."""
+    top, store = repo
+    try:
+        with open(store) as f:
+            entries = json.load(f).get('claims') or []
+    except (OSError, ValueError):
+        return []
+    cutoff = time.time() - EXPIRE_H * 3600
+    candidates = [c for c in entries if isinstance(c, dict) and c.get('worktree') == top
+                  and c.get('file') and isinstance(c.get('session'), str) and c['session'] != sid
+                  and isinstance(c.get('at'), (int, float)) and c['at'] > cutoff]
+    live = live_sessions() if candidates else {}
+    # A hook that cannot see every registry (PARTIAL_VIEW) cannot call a session dead: its unexpired claim counts.
+    return [(c['file'], live.get(c['session']) or 'another session') for c in candidates
+            if c['session'] in live or PARTIAL_VIEW]
+
+
+def at_risk(repo, sid, ignored=False):
+    claims = other_claims(repo, sid)
+    if not claims:
+        return []
+    # Literal paths, including both sides of renames, relative to the worktree root.
+    try:
+        result = subprocess.run(['git', '-C', repo[0], 'status', '--porcelain=v1', '-z', '--no-renames', '-uall',
+                                 *(['--ignored=traditional'] if ignored else []),   # `git clean -x` deletes those too
+                                 '--', *(p for p, _ in claims)], capture_output=True, timeout=3,
+                                env=dict(os.environ, GIT_LITERAL_PATHSPECS='1', GIT_OPTIONAL_LOCKS='0'))
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if result.returncode:
+        return []
+    dirty = {p[3:] for p in os.fsdecode(result.stdout).split('\0') if p}
+    folders = tuple(p for p in dirty if p.endswith('/'))    # an ignored folder can come back as one line
+    return [(p, name) for p, name in claims if p in dirty or p.startswith(folders)]
+
+
+# git options that take their value as the next word (the `--name=value` form is one word already)
+GIT_VALUE_OPTIONS = ('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env',
+                     '--attr-source')
+
+
+def strip_redirects(text):
+    """A command line without its shell redirections (`2>/dev/null`, `x>out`, `> out`, `2>&1`): they are not paths.
+    Quoted `>` and `<` stay, as do heredocs and `<(...)`, which other checks read."""
+    out, i, quote = [], 0, ''
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == '\\' and quote == '"' and i + 1 < len(text):
+                out.append(text[i:i + 2])
+                i += 2
+                continue
+            quote = '' if ch == quote else quote
+        elif ch == '\\' and i + 1 < len(text):
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        elif ch in '\'"':
+            quote = ch
+        elif ch in '<>' and not text.startswith(('<<', '<(', '>('), i):
+            j = len(out)
+            while j and out[j - 1].isdigit():
+                j -= 1
+            if j < len(out) and (j == 0 or out[j - 1].isspace()):
+                del out[j:]                         # the file descriptor in `2>`: a number that is a word of its own
+            elif out and out[-1] == '&':
+                out.pop()                           # `&>file`
+            i += 1
+            while i < len(text) and text[i] in '>|&':
+                i += 1
+            while i < len(text) and text[i] in ' \t':
+                i += 1
+            target = re.match(r"""(?:[^\s'"\\;&|<>()]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""", text[i:], re.S)
+            i += target.end()
+            out.append(' ')
+            continue
+        out.append(ch)
+        i += 1
+    return ''.join(out)
+
+
+def destructive_git_blocked(command, cwd, sid):
+    if not re.search(r'\bgit\b', command) or not re.search(r'\b(checkout|switch|restore|stash|reset|clean)\b', command):
+        return None
+    import guardrails
+    checked = {}
+    deadline = time.monotonic() + 6                 # the hook has 10 s; past this, let the call through
+    substituted = bool(re.search(r'\$\(|`', command))   # $(...) is cut out of the words we see
+    # one written after the verb, in the same simple command, adds paths we cannot see to the ones we can
+    sub_paths = bool(re.search(r'\bgit\b[^;&|\n]*?\b(?:checkout|restore)\b[^;&|\n]*(?:\$\(|`)', command))
+    # `... | xargs git restore --` gets its paths from the pipe: none of them are in the words we see
+    fed = bool(re.search(r'\bxargs\b[^;&|\n]*\bgit\b[^;&|\n]*\b(?:checkout|switch|restore|stash|reset|clean)\b', command))
+    for text, here in guardrails.bounded(guardrails.expanded_starts, command, os.path.realpath(cwd)):
+        bare = guardrails.strip_assign(text)
+        if not here or not re.match(r'(?:\S*/)?git\s', bare):
+            continue
+        args = shlex.split(strip_redirects(bare))[1:]
+        while args and args[0].startswith('-'):      # git's own options come before the verb
+            name, _, value = args.pop(0).partition('=')
+            if name in GIT_VALUE_OPTIONS and not _:
+                if not args:
+                    break
+                value = args.pop(0)
+            if name in ('-C', '--work-tree') and value:
+                here = os.path.join(here, value)
+        if not args or args[0] not in ('checkout', 'switch', 'restore', 'stash', 'reset', 'clean'):
+            continue
+        verb, args = args[0], args[1:]
+        options = args[:args.index('--')] if '--' in args else args
+        if verb == 'reset' and '--hard' not in options or any(a in ('-h', '--help') for a in options):
+            continue
+        if verb == 'stash' and options and options[0] not in ('push', 'save') and not options[0].startswith('-'):
+            continue
+        if verb == 'clean' and any(a == '--dry-run' or re.fullmatch(r'-[dfiqxXn]*n[dfiqxXn]*', a) for a in options):
+            continue
+        if verb in ('checkout', 'switch', 'restore') and not args and not substituted and not fed:
+            continue
+        paths = None
+        if verb in ('checkout', 'restore'):
+            if '--' in args:
+                paths = args[args.index('--') + 1:]
+            elif verb == 'restore':
+                words = iter(args)
+                paths = []
+                for word in words:
+                    if word in ('-s', '--source', '--conflict'):
+                        next(words, None)
+                    elif not word.startswith('-'):
+                        paths.append(word)
+            elif not any(a.startswith(('-b', '-B', '--orphan', '--detach')) for a in args):
+                paths = [a for a in args if not a.startswith('-')] if '-' not in args else None
+                if paths == [] and any(a == '--force' or re.fullmatch(r'-[A-Za-z]*f[A-Za-z]*', a) for a in args):
+                    paths = None                    # `git checkout -f` alone throws away every tracked change,
+                                                    # in the whole worktree, whatever folder it runs from
+            if any(a.startswith('--pathspec-from-file') for a in options):
+                paths = None                        # the paths are in a file we do not read: assume the whole tree
+            if paths == [] and (substituted or fed) or paths and (sub_paths or fed):
+                paths = None                        # paths came from $(...) or xargs: assume the whole tree
+            if paths == []:
+                continue
+        elif verb == 'stash' and '--' in args:
+            paths = args[args.index('--') + 1:] or None   # `git stash push -- FILES` takes only those files
+            if fed:
+                paths = None                        # more of them arrive through xargs
+        # `git clean -x`/`-X` and `git stash -a` also take files git ignores
+        # (a short flag that takes a value, `-e` or `-m`, ends the run of flags in its word)
+        ignored = (verb == 'clean' and any(re.match(r'-[A-Za-df-z]*[xX]', a) for a in options)
+                   or verb == 'stash' and any(a == '--all' or re.match(r'-[A-Za-ln-z]*a', a) for a in options))
+        if (here, ignored) not in checked:
+            folders = {folder for folder, _ in checked}
+            if here not in folders and len(folders) >= 3 or time.monotonic() > deadline:
+                return None
+            repo = repo_of(here)
+            checked[here, ignored] = (repo[0], at_risk(repo, sid, ignored)) if repo else (None, [])
+        top, others = checked[here, ignored]
+        if not others:
+            continue
+        if paths is not None:
+            # A pattern, a pathspec with magic (`:/`, `:(glob)`) or a variable can name any file.
+            wide = any(p.startswith(':') or re.search(r'[*?\[${]', p) for p in paths)   # `{a,b}` expands too
+            targets = [os.path.relpath(os.path.join(here, p), top) for p in paths]
+            matched = others if wide else [(p, name) for p, name in others if any(
+                t == '.' or p == t or p.startswith(t + os.sep) for t in targets)]
+            if verb == 'checkout' and '--' not in args and len(paths) == 1 and not matched:
+                # Git prefers a branch to a same-named path. Deleted tracked files still count as paths.
+                if os.path.lexists(os.path.join(here, paths[0])):
+                    if git(here, 'rev-parse', '--verify', '-q', '--end-of-options', paths[0] + '^{commit}'):
+                        matched = others
+                else:
+                    tracked = git(here, 'ls-files', '-z', '--', paths[0])
+                    if tracked == '':
+                        matched = others
+            others = matched
+        if not others:
+            continue
+        names = ', '.join(dict.fromkeys(name for _, name in others))
+        files = list(dict.fromkeys(p for p, _ in others))
+        shown = ', '.join(files[:5]) + (f' and {len(files) - 5} more' if len(files) > 5 else '')
+        return (f'STOP before git {verb}: {names} has uncommitted edits in {shown} in this worktree. '
+                'Ask them to commit or hand over first, or work in your own worktree.')
+
+
+def guard_commit():
+    try:
+        return check_staged_claims()
+    except Exception:
+        return 0
+
+
+def check_staged_claims():
+    repo = repo_of(os.getcwd())
+    if not repo:
+        return 0
+    # NUL separators preserve unusual filenames. Check both sides of a staged rename.
+    staged = subprocess.run(['git', '-C', repo[0], 'diff', '--cached', '--no-renames', '--name-only', '-z'],
+                            capture_output=True, timeout=3, check=True).stdout
+    if not staged:
+        return 0
+    paths = set(os.fsdecode(staged).split('\0'))
+    blocked = [(path, name) for path, name in other_claims(repo, current_session()) if path in paths]
+    for path, name in blocked:
+        print(f'guard-commit: {path} is claimed by live session {name}. Release or hand over before committing.')
+    return int(bool(blocked))
 
 
 def current_session():
@@ -154,7 +395,8 @@ class Store:
         cutoff = time.time() - EXPIRE_H * 3600
         for key in ('claims', 'notes', 'logged'):
             self.data[key] = [c for c in self.data[key]
-                              if isinstance(c, dict) and c.get('session') in live and c.get('at', 0) > cutoff]
+                              if isinstance(c, dict) and (c.get('session') in live or PARTIAL_VIEW)
+                              and c.get('at', 0) > cutoff]
 
     def drop(self, sid, worktree=None):
         for key in ('claims', 'notes', 'logged'):
@@ -376,6 +618,14 @@ def pretool():
     if data.get('tool_name') == 'Bash':
         cwd = data.get('cwd') if isinstance(data.get('cwd'), str) else os.getcwd()
         command = ti.get('command') if isinstance(ti.get('command'), str) else ''
+        try:
+            block = destructive_git_blocked(command, cwd, sid)
+        except Exception:
+            block = None
+        if block:
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                                                     'permissionDecisionReason': block}}))
+            return 0
         check = lambda: g.evaluate(command, cwd, sid)
         targets = lambda: bash_targets(command, cwd)
         if re.search(r'serve|vite|next dev|emulators|expo|react-native|nodemon|webpack|rails|puma|run dev|start', command):
@@ -834,6 +1084,17 @@ def closeout():
         elif pos:
             items.append(f'number {pos} in line for {name}. If you will not do it: python3 {q.ME} leave {name}; '
                          f'if you will, put it in the handover and leave the line')
+    try:
+        import reviews
+        cwd = os.getcwd()
+        wanted = os.path.isfile(reviews.store(cwd)) or reviews.git(cwd, '--no-optional-locks', 'status', '--porcelain')
+    except Exception:
+        wanted = False                  # not a git repo, or git is missing: nothing to say
+    if wanted:
+        try:
+            print('review: ' + reviews.status(cwd)[1])
+        except Exception as e:          # a tree that cannot be stamped is "cannot tell", not "nothing to report"
+            print('review: unknown (' + (str(e).splitlines() or ['could not read the tree'])[0][:160] + ')')
     if not items:
         print('clear: this session holds no claims, notes or queue places')
         return 0
@@ -884,6 +1145,8 @@ if __name__ == '__main__':
             sys.exit(release(arg))
         if cmd == 'history':
             sys.exit(history(sys.argv[2:]))
+        if cmd == 'guard-commit':
+            sys.exit(guard_commit())
         if cmd == 'closeout':
             try:
                 sys.exit(closeout())

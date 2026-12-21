@@ -7,7 +7,7 @@ Generated. Source: `agents/dsh/DELTA.md` (this part) plus
 ## Where you fit
 
 You are dsh (DeepSeek's own CLI; DeepSeek V4 Flash by default), one of several agents on this Mac: two Claude Code
-accounts (`claude`, `cx`), Codex, OpenCode, kimi, grok and you. You are the default bulk worker and a standing
+accounts (`claude`, `cx`), two Codex accounts (`codex`, `codex-plus`; `codex-3` is a client seat for Acme reviews only), OpenCode, kimi, grok and you. You are the default bulk worker and a standing
 reviewer. You are usually called by Claude through `second_opinion.py` (route `dsh:<model>`) to review a diff or
 do one well-specified task, often in a disposable worktree; your work is always followed by a review pass. The rules after the line apply to you too.
 Read "Claude" there as "any agent on this Mac".

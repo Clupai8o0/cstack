@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nightly at 04:30: removes stale mc/ worktrees of one repo (hooks/worktree_cleanup.py). Set the repo at the top of
+     the script first, and run it once by hand without the apply flag to see what it would remove. Branches are never deleted; the
+     restore list in the repo's .claude/worktree-cleanup.tsv undoes a removal. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.example.worktree-cleanup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>__CLUPAI_HOME__/hooks/worktree_cleanup.py</string>
+    <string>--apply</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- launchd starts with a bare PATH; git and lsof must be findable. -->
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>CLUPAI_HOME</key><string>__CLUPAI_HOME__</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/worktree-cleanup.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/worktree-cleanup.log</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+</dict>
+</plist>

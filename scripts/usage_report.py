@@ -18,12 +18,16 @@ VAULT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 NOTE = os.path.join(VAULT, 'claude-usage.md')
 # $ per million tokens: input, output, cache read (list prices from Claude Code's bundled claude-api skill,
 # shared/models.md, Sep 2026; Fable 5.1 and Opus 5.5 cache reads really are $0.25 and $0.20). A 5-minute cache write
-# costs 1.25x input and a 1-hour one 2x.
-PRICES = {'claude-fable-5-1': (10, 50, 0.25), 'claude-fable-5': (10, 50, 1.0), 'claude-opus-5-5': (4, 20, 0.20),
+# costs 1.25x input and a 1-hour one 2x. Haiku 5.5 costs 5x on a call whose prompt is over 100k tokens
+# (checked against the same skill, 22 Dec 2026).
+PRICES = {'claude-fable-5-2': (8, 40, 0.20), 'claude-fable-5-1': (10, 50, 0.25), 'claude-fable-5': (10, 50, 1.0),
+          'claude-opus-5-5': (4, 20, 0.20),
           'claude-opus-5': (5, 25, 0.5), 'claude-opus-4-8': (5, 25, 0.5), 'claude-opus-4-7': (5, 25, 0.5),
-          'claude-sonnet-5': (2, 10, 0.2), 'claude-sonnet-4-6': (3, 15, 0.3), 'claude-haiku-4-5': (1, 5, 0.1)}
+          'claude-sonnet-5-5': (2, 10, 0.10), 'claude-sonnet-5': (2, 10, 0.2), 'claude-sonnet-4-6': (3, 15, 0.3),
+          'claude-haiku-5-5': (0.1, 0.5, 0.01), 'claude-haiku-4-5': (1, 5, 0.1)}
 AVOID = {'claude-opus-4-8': 'worse and 2.3x the cost of Opus 5 low', 'claude-haiku-4-5': 'missed 62% of review defects'}
 BIG, HUGE = 200_000, 400_000
+LONG_PROMPT = {'claude-haiku-5-5': (100_000, 5)}        # model -> (prompt tokens, price multiple past it)
 
 
 def price(model):
@@ -68,6 +72,7 @@ def scan(days):
                         calls[mid] = old[:4] + (u,)
     first, peak = {}, {}
     spend = collections.Counter()
+    cache_read, cache_eligible = collections.Counter(), collections.Counter()
     unknown = set()
     for path, acct, kind, raw, u in calls.values():          # first-seen order, so first[path] is its first call
         (pin, pout, pcr), model = price(raw)
@@ -77,8 +82,13 @@ def scan(days):
         w1h = cc.get('ephemeral_1h_input_tokens') or 0
         w5m = cc.get('ephemeral_5m_input_tokens') or (0 if cc else u.get('cache_creation_input_tokens') or 0)
         inp, cr, out = u.get('input_tokens') or 0, u.get('cache_read_input_tokens') or 0, u.get('output_tokens') or 0
-        usd = (inp * pin + w5m * pin * 1.25 + w1h * pin * 2 + cr * pcr + out * pout) / 1e6
         ctx = inp + cr + w1h + w5m
+        limit, times = LONG_PROMPT.get(model, (0, 1))
+        if limit and ctx > limit:
+            pin, pout, pcr = pin * times, pout * times, pcr * times
+        usd = (inp * pin + w5m * pin * 1.25 + w1h * pin * 2 + cr * pcr + out * pout) / 1e6
+        cache_read[model] += cr
+        cache_eligible[model] += ctx
         spend['all'] += usd
         spend['kind:' + kind] += usd
         spend['model:' + model] += usd
@@ -89,7 +99,8 @@ def scan(days):
         if kind == 'main':
             peak[path] = max(peak.get(path, 0), ctx)
     starts = {k: [c for kk, c in first.values() if kk == k] for k in ('main', 'sub')}
-    return dict(since=since, spend=spend, peak=peak, starts=starts, unknown=unknown)
+    return dict(since=since, spend=spend, peak=peak, starts=starts, unknown=unknown,
+                cache_read=cache_read, cache_eligible=cache_eligible)
 
 
 def pct(a, b):
@@ -106,6 +117,9 @@ def report(r, days):
              f' | sessions past 200k: {sum(p >= BIG for p in peaks)} of {len(peaks)}, past 400k: {sum(p >= HUGE for p in peaks)}',
              '- By model: ' + ', '.join(f'{m} ${v:,.0f} ({pct(v, total)})' for m, v in models if v >= total * 0.005),
              '- By account: ' + ', '.join(f'{a} {pct(s["acct:" + a], total)}' for a in ACCOUNTS.values())]
+    if r.get('cache_eligible'):
+        lines.append('- Prompt cache hits by model: ' + ', '.join(
+            f'{m} {pct(r["cache_read"][m], r["cache_eligible"][m])}' for m, _ in models))
     med = {k: statistics.median(v) / 1000 for k, v in r['starts'].items() if v}
     if med:
         lines.append('- Start-up context: ' + ', '.join(f'{"session" if k == "main" else "subagent"} {v:.0f}k'

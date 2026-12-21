@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Non-Claude side of the shared agent layer: one adapter so Codex, OpenCode and DeepSeek's dsh run the same
-hooks as Claude Code. Kimi Code CLI (kimi) and Grok Build (grok) are wired the same way.
+hooks as Claude Code. Kimi Code CLI (kimi), Grok Build (grok) and the Antigravity CLI (agy) are wired the same way.
 
-    agent_hook.py --agent codex|opencode|dsh|kimi|grok <event>
+    agent_hook.py --agent codex|opencode|dsh|kimi|grok|agy <event>
 
 None of them writes a session registry, and their hook payload field names differ from Claude's. This adapter
 sits between them and the shared scripts:
@@ -12,21 +12,44 @@ sits between them and the shared scripts:
   prompt          marks the session busy, then runs effort_gate (Codex only), claims.py prompt and memory_recall.py
   pretool         runs memory_guard pretool (heavy tools only) and claims.py pretool per file touched
                   (claims, queues, guardrails)
+  invocation      agy only (PreInvocation, before every model call): the prompt context on a turn's first call,
+                  and notes the claim checks left since the last call
   stop            marks the session idle
   session-end     runs claims.py session-end and drops the registry entry
 
 Everything fails open: a broken adapter must never block a turn. The delegated scripts are the same files Claude
 Code uses, so a rule learned in one agent applies in every other with no copy.
 """
-import glob, hashlib, json, os, re, shlex, subprocess, sys, time
+import glob, hashlib, json, os, pwd, re, shlex, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+try:  # the real home, even under a throwaway $HOME (second_opinion.py runs agy with one holding only its login)
+    ACCOUNT_HOME = pwd.getpwuid(os.getuid()).pw_dir
+except (KeyError, OSError):
+    ACCOUNT_HOME = os.path.expanduser('~')
 CODEX_HOME = os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex')
+CODEX_PLUS_HOME = os.path.expanduser('~/.codex-plus')
+CODEX_3_HOME = os.path.expanduser('~/.codex-3')  # third ChatGPT login (`codex-3` launcher), added 10 Nov 2026
+# True when this process is the second ChatGPT login (MonoCode's named Codex account / `codex-plus` launcher).
+CODEX_IS_PLUS = os.path.realpath(CODEX_HOME) == os.path.realpath(CODEX_PLUS_HOME)
+def _same_dir(a, b):
+    try:   # samefile: macOS paths are case-insensitive, so realpath == can miss ~/.CODEX-3
+        return os.path.isdir(a) and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+CODEX_IS_3 = _same_dir(CODEX_HOME, CODEX_3_HOME)
 # Per agent: where its registry lives (inside a dir second_opinion.py's sandbox lets it write), the word that
 # identifies its process in `ps -o args`, the rules file it was given, and whether the effort gate applies.
 AGENTS = {
-    'codex': dict(registry=os.path.join(CODEX_HOME, 'agent-sessions'),  # not sessions/: Codex's own rollout store
+    'codex': dict(registry=os.path.join(os.path.expanduser('~/.codex'), 'agent-sessions'),  # not sessions/: Codex's own rollout store
                   proc='codex', rules='~/.codex/AGENTS.md', effort=True),
+    # Same binary as `codex`, different CODEX_HOME / ChatGPT login. Registry must not collide with main.
+    'codex-plus': dict(registry=os.path.join(CODEX_PLUS_HOME, 'agent-sessions'),
+                       proc='codex', rules='~/.codex-plus/AGENTS.md', effort=True),
+    'codex-3': dict(registry=os.path.join(CODEX_3_HOME, 'agent-sessions'),
+                    proc='codex', rules='~/.codex-3/AGENTS.md', effort=True),
     'opencode': dict(registry=os.path.expanduser('~/.local/state/opencode/agent-sessions'),
                      proc='opencode', rules='~/.config/opencode/AGENTS.md', effort=False),
     # dsh maps UserPromptSubmit onto every model step, and context added after the first step starts an extra
@@ -44,6 +67,14 @@ AGENTS = {
     'grok': dict(registry=os.path.expanduser('~/.grok/agent-sessions'),
                  proc='grok', proc_re=r'grok(?:-macos-[A-Za-z0-9_]+)?', rules='~/.grok/rules/shared-agent-layer.md',
                  effort=False, deferred_context=True),
+    # Antigravity CLI (`agy`, Google): hooks come from the plugin sync-agents.py links into ~/.gemini/config/plugins.
+    # It has no prompt or session-end event: PreInvocation runs before every model call and carries lastUserInput, so
+    # the first one of a turn takes the prompt context (`invocation` below). Context goes back as injectSteps, and
+    # PreToolUse must always answer with a decision: agy reads empty or `{}` output as a deny. proc_re skips the
+    # `sh -c ... --agent agy pretool` line agy runs hooks through, which also contains the word.
+    'agy': dict(registry=os.path.join(ACCOUNT_HOME, '.gemini', 'agent-sessions'), label='agy (Antigravity CLI)',
+                proc='agy', proc_re=r'(?<!--agent\s)agy', rules='~/.gemini/config/plugins/shared-agent-layer/rules/',
+                effort=False, inject_steps=True),
 }
 AGENT = 'codex'           # set from --agent in main()
 REGISTRY = AGENTS[AGENT]['registry']
@@ -57,6 +88,7 @@ ALIASES = {
     'workingDirectory': 'cwd', 'working_directory': 'cwd', 'workdir': 'cwd',
     'userPrompt': 'prompt', 'user_prompt': 'prompt', 'message': 'prompt', 'text': 'prompt',
     'agentId': 'agent_id',
+    'conversationId': 'session_id', 'lastUserInput': 'prompt',   # agy
 }
 # Codex names its shell tool differently from Claude's Bash, and its edit tool is apply_patch.
 HEAVY_TOOLS = {'Bash', 'Agent', 'Task', 'Workflow'}  # what memory_guard.py pretool is wired for in Claude Code
@@ -69,7 +101,9 @@ TOOL_NAMES = {'shell': 'Bash', 'local_shell': 'Bash', 'exec_command': 'Bash', 'b
               'task': 'Task', 'subagent': 'Task',   # OpenCode and dsh name their tools in lower case
               'AgentSwarm': 'Agent',                 # kimi's fan-out tool
               'run_terminal_command': 'Bash', 'run_terminal_cmd': 'Bash', 'search_replace': 'Edit',  # grok
-              'spawn_subagent': 'Task'}
+              'spawn_subagent': 'Task',
+              'run_command': 'Bash', 'write_to_file': 'Write', 'replace_file_content': 'Edit',  # agy
+              'multi_replace_file_content': 'Edit', 'swarm': 'Task'}
 # The tools the claim, queue and guardrail checks are for; grok also sends every other tool (for its context).
 GATED_TOOLS = {'Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task', 'Workflow'}
 
@@ -143,6 +177,12 @@ def normalise(data):
     for src, dst in ALIASES.items():
         if src in out and dst not in out:
             out[dst] = out[src]
+    call = out.get('toolCall')                    # agy nests the call: {"toolCall": {"name", "args", "id"}}
+    if isinstance(call, dict):
+        if isinstance(call.get('name'), str):
+            out.setdefault('tool_name', call['name'])
+        if 'args' in call:
+            out.setdefault('tool_input', call['args'])
     ti = out.get('tool_input')
     if isinstance(ti, str):                       # some payloads pass the arguments as a JSON string
         try:
@@ -153,11 +193,18 @@ def normalise(data):
     if isinstance(ti, dict):
         for src, dst in (('cmd', 'command'), ('path', 'file_path'), ('filePath', 'file_path'),
                          ('file', 'file_path'), ('filename', 'file_path'), ('target_file', 'file_path'),
-                         ('targetFile', 'file_path')):
+                         ('targetFile', 'file_path'),
+                         ('CommandLine', 'command'), ('Path', 'file_path'), ('TargetFile', 'file_path'),  # agy
+                         ('AbsolutePath', 'file_path')):
             if src in ti and dst not in ti:
                 ti[dst] = ti[src]
         if isinstance(ti.get('command'), list):   # Codex shell tools pass argv; keep the quoting a parser needs
             ti['command'] = shlex.join(str(x) for x in ti['command'])
+        wd = next((ti[k] for k in ('Cwd', 'workdir', 'cwd') if isinstance(ti.get(k), str) and ti[k].strip()), None)
+        if wd:   # the command runs there (agy's run_command Cwd, Codex's workdir): guardrails and paths are checked
+            base = out.get('cwd') if isinstance(out.get('cwd'), str) and out.get('cwd') else os.getcwd()
+            out['session_cwd'] = base               # ...but the session itself stays registered where it was started
+            out['cwd'] = os.path.normpath(os.path.join(base, os.path.expanduser(wd.strip())))
     name = out.get('tool_name')
     if isinstance(name, str):
         out['tool_name'] = TOOL_NAMES.get(name, TOOL_NAMES.get(name.lower(), name))
@@ -283,7 +330,8 @@ def decision_of(stdout):
 
 # ---------------------------------------------------------------- session registry
 
-SHORT = {'codex': 'cx', 'opencode': 'oc', 'dsh': 'ds', 'kimi': 'km', 'grok': 'gk'}
+SHORT = {'codex': 'cx', 'codex-plus': 'cp', 'codex-3': 'c3', 'opencode': 'oc', 'dsh': 'ds', 'kimi': 'km', 'grok': 'gk',
+         'agy': 'ag'}
 
 
 def name_for(pid, cwd):
@@ -386,7 +434,7 @@ def registry_path(pid, sid):
 
 REG_FILE = re.compile(r'^(\d+)-[0-9a-f]{12}\.json$')
 LEGACY_FILE = re.compile(r'^\d+\.json$')   # the first adapter's one-file-per-process records
-FLAG_FILE = re.compile(r'^\.[a-z]+-(\d+)-.*\.(?:prompted|pending)$')
+FLAG_FILE = re.compile(r'^\.[a-z]+-(\d+)-.*\.(?:prompted|pending|turn)$')
 
 
 def prune_dead():
@@ -445,15 +493,15 @@ def register(payload, status):
             if rec is None and (old.get('sessionId') == sid or not sid):
                 rec = old                           # a payload without a session id keeps the newest identity
         if rec is None:
-            cwd = payload.get('cwd') or os.getcwd()
+            cwd = payload.get('session_cwd') or payload.get('cwd') or os.getcwd()
             rec = {'pid': pid, 'sessionId': sid or f'{AGENT}-{pid}-{now}', 'cwd': cwd,
                    'startedAt': now, 'procStart': started, 'agent': AGENT,
                    'kind': 'interactive', 'entrypoint': AGENT, 'name': name_for(pid, cwd),
                    'nameSource': 'derived', 'nameSince': now}
         if started and not rec.get('procStart'):
             rec['procStart'] = started              # fill in what an earlier ps failure left blank
-        if payload.get('cwd'):
-            rec['cwd'] = payload['cwd']
+        if payload.get('session_cwd') or payload.get('cwd'):
+            rec['cwd'] = payload.get('session_cwd') or payload['cwd']
         rec['status'], rec['updatedAt'], rec['statusUpdatedAt'] = status, now, now
         path = registry_path(pid, rec['sessionId'])
         tmp = f'{path}.{os.getpid()}.tmp'
@@ -497,7 +545,9 @@ def _safe(sid):
 
 def stash(rec, kind, parts):
     """Keep context for the next PreToolUse (grok: see AGENTS). kind is 'start' (once) or 'prompt' (replaced every
-    turn, so a turn with no tool call never delivers an old turn's recall late)."""
+    turn, so a turn with no tool call never delivers an old turn's recall late). agy stashes 'note' (appended): what
+    the claim check said about a tool call, delivered with the next model call because PreToolUse output has no
+    context field there."""
     parts = [p for p in parts if p and p.strip()]
     pid = rec.get('pid') or agent_pid()
     path = os.path.join(REGISTRY, f'.{AGENT}-{pid}-{_safe(rec.get("sessionId") or pid)}.{kind}.pending')
@@ -507,6 +557,10 @@ def stash(rec, kind, parts):
                 os.unlink(path)
             return
         os.makedirs(REGISTRY, exist_ok=True)
+        if kind == 'note':                  # parallel tool calls each add theirs; one small append per call
+            with open(path, 'a') as f:
+                f.write('\n'.join(parts) + '\n')
+            return
         tmp = f'{path}.{os.getpid()}.tmp'
         with open(tmp, 'w') as f:
             f.write('\n'.join(parts))
@@ -521,7 +575,7 @@ def take_pending(sid):
     out = []
     if not sid:
         return out
-    for kind in ('start', 'prompt'):
+    for kind in ('start', 'prompt', 'note'):
         pattern = os.path.join(glob.escape(REGISTRY), f'.{AGENT}-*-{glob.escape(_safe(sid))}.{kind}.pending')
         for f in glob.glob(pattern):
             grab = f'{f}.{os.getpid()}.taken'
@@ -567,20 +621,57 @@ def session_env(rec, payload=None):
 
 FRAME = ('[Background from the shared agent layer, added by a hook. It is NOT a request and needs no reply. '
          'Do the task you were given; use this only where it applies.]')
+ANSWERED = False   # agy: set once a reply is on stdout, so the crash fallback in run() never prints a second one
+
+
+def say_json(obj):
+    global ANSWERED
+    print(json.dumps(obj))
+    ANSWERED = True
 
 
 def emit_context(event, parts):
     parts = [p for p in parts if p and p.strip()]
+    inject = AGENTS[AGENT].get('inject_steps')
     if not parts:
+        if inject:                           # agy wants a JSON reply on every event
+            say_json({'decision': 'ask'} if event == 'PreToolUse' else {})
         return 0
     # Some harnesses (dsh) place hook context after the user's message, and a model then answers the context
     # instead of the task. The frame says what it is.
-    text = FRAME + '\n' + '\n'.join(parts) if event in ('SessionStart', 'UserPromptSubmit') else '\n'.join(parts)
+    text = (FRAME + '\n' + '\n'.join(parts) if event in ('SessionStart', 'UserPromptSubmit', 'PreInvocation')
+            else '\n'.join(parts))
+    if inject:                               # agy: a system message, kept in the conversation like Claude's context
+        say_json({'injectSteps': [{'systemMessage': {'systemMessage': text}}]})
+        return 0
     if AGENTS[AGENT].get('plain_context'):   # kimi pastes hook stdout into the context as is
         print(text)
         return 0
     print(json.dumps({'hookSpecificOutput': {'hookEventName': event, 'additionalContext': text}}))
     return 0
+
+
+def tool_decision(decision, reason=''):
+    """Print a PreToolUse verdict in the agent's own shape. decision is 'deny', 'ask' (the guardrails want the user
+    to confirm) or 'pass' (no objection: the agent's own permission rules decide)."""
+    if AGENTS[AGENT].get('inject_steps'):
+        # agy: 'ask' keeps its normal permission flow (an always-allow it cached, or a yolo mode, still applies);
+        # 'force_ask' prompts even then; 'allow' would skip its own rules, so the layer never sends it
+        out = {'pass': {'decision': 'ask'}, 'ask': {'decision': 'force_ask', 'reason': reason},
+               'deny': {'decision': 'deny', 'reason': reason}}[decision]
+        say_json(out)
+        return
+    if decision == 'pass':
+        return
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': decision,
+                                             'permissionDecisionReason': reason}}))
+
+
+def _client_folder(path):
+    """~/projects/client-work/acme* — the only folders the client Codex seat (codex-3) may work in."""
+    parent = os.path.realpath(os.path.expanduser('~/projects/client-work'))
+    rel = os.path.relpath(os.path.realpath(path), parent)
+    return not rel.startswith('..') and rel != '.' and rel.split(os.sep)[0].startswith('acme')
 
 
 def start_parts(payload):
@@ -594,9 +685,38 @@ def start_parts(payload):
         if err:
             print(err, file=sys.stderr)
         parts.append(context_of(out))
-    parts.append(f'You are {AGENT}, sharing this Mac with Claude Code sessions and other agents. The same claims, '
-                 f'queue and guardrail rules apply to you: follow {AGENTS[AGENT]["rules"]}.')
+    if AGENT == 'codex-3' and not _client_folder(payload.get('cwd') or os.getcwd()):
+        parts.append('STOP: this Codex home (~/.codex-3) is the client\'s ChatGPT Team seat and may only be used in '
+                     'Acme folders (~/projects/client-work/acme*). Tell the user and do no work here; '
+                     'they should use `codex` or `codex-plus` instead.')
+    paused = paused_route(payload)
+    if paused:
+        parts.append(f'This session runs {paused[0]}, a model route the owner has paused ({paused[1]}). Say so in '
+                     f'one line at the start of your first reply, so the owner can switch model if they did not '
+                     f'mean to spend it, then do the task.')
+    parts.append(f'You are {AGENTS[AGENT].get("label") or AGENT}, sharing this Mac with Claude Code sessions and other '
+                 f'agents. The same claims, queue and guardrail rules apply to you: follow {AGENTS[AGENT]["rules"]}.')
     return parts
+
+
+PAUSED_FILE = os.path.join(os.path.dirname(HERE), 'paused-routes.json')
+
+
+def paused_route(payload):
+    """(route, why) when the model this agy session runs is on a paused route in claude-shared/paused-routes.json
+    (keys are route prefixes, e.g. 'agy:gemini'), else None. Only agy reports its model in the hook payload."""
+    model = payload.get('modelName')
+    if AGENT != 'agy' or not isinstance(model, str) or not model:
+        return None
+    try:
+        paused = json.load(open(PAUSED_FILE)).get('paused')
+    except (OSError, ValueError, AttributeError):
+        return None
+    route = f'agy:{model}'
+    for key, why in (paused.items() if isinstance(paused, dict) else ()):
+        if isinstance(key, str) and key and route.startswith(key):
+            return route, why if isinstance(why, str) else 'paused'
+    return None
 
 
 def session_start():
@@ -662,21 +782,25 @@ def prompt():
 def pretool():
     payload = normalise(read_payload())
     deferred = AGENTS[AGENT].get('deferred_context')
+    inject = AGENTS[AGENT].get('inject_steps')
     if deferred and payload.get('tool_name') not in GATED_TOOLS:
         # grok runs this hook on every tool so pending context arrives early; a read needs no claim check
         pend = take_pending(payload.get('session_id'))
         return emit_context('PreToolUse', [FRAME] + pend if pend else [])
-    session_env(register(payload, 'busy'), payload)
+    if inject and payload.get('tool_name') not in GATED_TOOLS:
+        tool_decision('pass')               # agy: a read the matcher let through needs no claim check
+        return 0
+    rec = register(payload, 'busy')
+    session_env(rec, payload)
     notes, deny, ask = [], None, None
     files = payload.get('files') or []
     if len(files) > MAX_PATCH_FILES:
         why = (f'This call touches {len(files)} files. The shared claim check runs per file and would time out, '
                f'so it cannot prove none of them is being edited by another live session. Split it into patches '
                f'of at most {MAX_PATCH_FILES} files.')
-        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                                                 'permissionDecisionReason': why}}))
+        tool_decision('deny', why)
         print(why, file=sys.stderr)
-        return 2
+        return 0 if inject else 2
     calls = []
     if payload.get('tool_name') in HEAVY_TOOLS:    # the guard denies on low memory; edits must not go through it
         calls.append(('memory_guard.py', ['pretool'], payload))
@@ -706,16 +830,59 @@ def pretool():
     if deny:
         if created:                         # the call will not run: give back what it claimed on the way
             give_back(sid, created)
-        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                                                 'permissionDecisionReason': deny}}))
+        tool_decision('deny', deny)
         print(deny, file=sys.stderr)
-        return 2
+        return 0 if inject else 2           # agy: the JSON verdict is the block; a non-zero exit is a hook error
     if ask:
-        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask',
-                                                 'permissionDecisionReason': ask}}))
+        tool_decision('ask', ask)
+        return 0
+    if inject:                              # agy: notes ride on the next model call (see invocation)
+        stash(rec, 'note', notes)
+        tool_decision('pass')
         return 0
     pend = take_pending(payload.get('session_id')) if deferred else []   # only on an allowed call: a deny drops it
     return emit_context('PreToolUse', ([FRAME] + pend if pend else []) + notes)
+
+
+def new_turn(rec, payload):
+    """agy: whether this PreInvocation starts a turn. invocationNum 0 is the first model call after a user message;
+    a changed lastUserInput also counts, in case a later turn does not restart the count. The last prompt's hash is
+    kept in a flag file that prune_dead() drops with the process."""
+    pid = rec.get('pid') or agent_pid()
+    flag = os.path.join(REGISTRY, f'.{AGENT}-{pid}-{_safe(rec.get("sessionId") or pid)}.turn')
+    text = payload.get('prompt') if isinstance(payload.get('prompt'), str) else ''
+    digest = hashlib.sha1(text.encode('utf-8', 'replace')).hexdigest()
+    try:
+        old = open(flag).read().strip()
+    except OSError:
+        old = None
+    first = payload.get('invocationNum') in (0, '0', None)
+    if not first and old == digest:
+        return False
+    try:
+        os.makedirs(REGISTRY, exist_ok=True)
+        with open(flag, 'w') as f:
+            f.write(digest)
+    except OSError:
+        pass
+    return True
+
+
+def invocation():
+    """agy's PreInvocation, before every model call: the turn's prompt context on the first call of a turn (what
+    UserPromptSubmit gives the other agents), plus any notes the claim checks left since the last call."""
+    payload = normalise(read_payload())
+    rec = register(payload, 'busy')
+    session_env(rec, payload)
+    parts = []
+    if new_turn(rec, payload):
+        for script, argv in (('claims.py', ['prompt']), ('memory_recall.py', ['prompt', '--agent', AGENT])):
+            _, out, err = delegate(script, argv, payload)
+            if err:
+                print(err, file=sys.stderr)
+            parts.append(context_of(out))
+    parts += take_pending(rec.get('sessionId'))
+    return emit_context('PreInvocation', parts)
 
 
 def stop():
@@ -725,6 +892,8 @@ def stop():
         # SessionEnd just dropped
         return 0
     register(payload, 'idle')
+    if AGENTS[AGENT].get('inject_steps'):
+        say_json({})                         # agy: anything but {"decision": "continue"} lets the turn end
     return 0
 
 
@@ -740,7 +909,7 @@ def session_end():
 
 
 EVENTS = {'session-start': session_start, 'prompt': prompt, 'pretool': pretool,
-          'stop': stop, 'session-end': session_end}
+          'stop': stop, 'session-end': session_end, 'invocation': invocation}
 
 
 def main(default_agent='codex'):
@@ -749,6 +918,11 @@ def main(default_agent='codex'):
     AGENT = default_agent
     if len(argv) >= 2 and argv[0] == '--agent':
         AGENT, argv = argv[1], argv[2:]
+    # hooks.json still says --agent codex; when CODEX_HOME is the plus home, label claims as codex-plus.
+    if AGENT == 'codex' and CODEX_IS_PLUS:
+        AGENT = 'codex-plus'
+    elif AGENT == 'codex' and CODEX_IS_3:
+        AGENT = 'codex-3'
     if AGENT not in AGENTS or not argv or argv[0] not in EVENTS:
         print(__doc__.strip(), file=sys.stderr)
         return 0
@@ -761,6 +935,9 @@ def run(default_agent='codex'):
         sys.exit(main(default_agent))
     except Exception as e:      # never break a turn because the adapter failed
         print(f'agent_hook: {type(e).__name__}: {e}', file=sys.stderr)
+        if AGENTS.get(AGENT, {}).get('inject_steps') and not ANSWERED:
+            # agy denies a tool when PreToolUse prints nothing; failing open means handing it back to its own rules
+            print(json.dumps({'decision': 'ask'} if 'pretool' in sys.argv[1:] else {}))
         sys.exit(0)
 
 

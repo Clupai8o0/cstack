@@ -147,8 +147,16 @@ class Lock:
         import fcntl
         os.makedirs(STATE, exist_ok=True)
         self.f = open(os.path.join(STATE, '.lock'), 'a')
-        fcntl.flock(self.f, fcntl.LOCK_EX)
-        return self
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    self.f.close()
+                    raise TimeoutError('alert lock busy')  # skip the update rather than write unlocked
+                time.sleep(0.05)
 
     def __exit__(self, *exc):
         self.f.close()

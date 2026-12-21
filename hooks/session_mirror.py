@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import sys
+import time
 
 HOME = os.path.expanduser('~')
 ACCOUNTS = ['.claude', '.claude-exec']
@@ -31,6 +32,16 @@ def alive(pid):
     except PermissionError:
         return True
     return True
+
+
+def is_relay(d, name):
+    """A MonoCode relay proxy entry (monocodeRelay marker, or a relay: pidDomain), or the key beside one."""
+    try:
+        with open(os.path.join(d, name.split('.')[0] + '.json')) as f:
+            e = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return isinstance(e, dict) and ('monocodeRelay' in e or str(e.get('pidDomain') or '').startswith('relay:'))
 
 
 def load():
@@ -70,6 +81,8 @@ def sync(copies):
             src = os.path.join(d, name)
             if not m or src in copies or os.path.islink(src) or not alive(int(m.group(1))):
                 continue
+            if is_relay(d, name):
+                continue  # MonoCode's relay writes its proxies into every account itself and owns them
             for other in DIRS:
                 dst = os.path.join(other, name)
                 if other == d or not os.path.isdir(other):
@@ -94,7 +107,15 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'sync'
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     with open(STATE + '.lock', 'w') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    return
+                time.sleep(0.05)
         copies = load()
         if cmd == 'sync':
             sync(copies)
@@ -111,4 +132,9 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as e:
+        if sys.argv[1:] not in ([], ['sync']):
+            raise
+        print(f'session_mirror: {e}', file=sys.stderr)

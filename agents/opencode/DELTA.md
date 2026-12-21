@@ -6,9 +6,9 @@ Generated. Source: `agents/opencode/DELTA.md` (this part) plus
 
 ## Where you fit
 
-You are OpenCode (GLM, Qwen, Grok or MiniMax on OpenRouter, for second opinions; or a local Qwen in LM Studio),
-one of several agents on this Mac: two Claude Code accounts (`claude`, `cx`), Codex, dsh, kimi, grok and you.
-DeepSeek and Kimi never run through you; they have their own CLIs (dsh, kimi). The rules after the line apply to you too.
+You are OpenCode (open models on OpenRouter: GLM, Qwen, MiniMax, DeepSeek, Kimi, Mistral ..., plus Grok; to build or to review; or a local Qwen in LM Studio),
+one of several agents on this Mac: two Claude Code accounts (`claude`, `cx`), two Codex accounts (`codex`, `codex-plus`; `codex-3` is a client seat for Acme reviews only), dsh, kimi, grok and you.
+DeepSeek and Kimi run through their own CLIs first (dsh, kimi); you run them on OpenRouter only when those are out. The rules after the line apply to you too.
 Read "Claude" there as "any agent on this Mac".
 
 | | |

@@ -17,8 +17,9 @@ all accounts and agents.
   stacks.py reap [--dry-run]     launchd, every 10 min (com.example.stacks-reaper):
                                  - stops a stack that `up` started and nobody leases, after grace_min minutes idle
                                  - stops any other container after unmanaged_h hours up (a configured stack started
-                                   by hand counts as "other"; names in keep, restart policies, dev containers and
-                                   Kubernetes containers are left alone)
+                                   by hand counts as "other", restart policy or not; names in keep, and other
+                                   containers with a restart policy, dev containers and Kubernetes containers are
+                                   left alone)
                                  - kills orphaned dev servers (ng serve, metro, firebase emulators, vite, next dev ...)
                                    whose parent is gone, after orphan_min minutes, unless a live session launched it
                                    (claims.py records dev-server commands) or works in the same repo
@@ -655,7 +656,7 @@ def descendants(pid):
     return seen
 
 
-def protected_container(cid):
+def protected_container(cid, ignore_restart=False):
     """Restart policies, dev containers and Kubernetes containers are meant to stay up."""
     r = docker('inspect', '--format', '{{.HostConfig.RestartPolicy.Name}}\t{{json .Config.Labels}}', cid, timeout=20)
     policy, _, labels = r.stdout.strip().partition('\t')
@@ -665,7 +666,7 @@ def protected_container(cid):
         keys = list(json.loads(labels or '{}') or {})
     except ValueError:
         keys = []
-    return policy not in ('', 'no') or any(k.startswith(('devcontainer.', 'io.kubernetes.', 'dev.containers.'))
+    return (not ignore_restart and policy not in ('', 'no')) or any(k.startswith(('devcontainer.', 'io.kubernetes.', 'dev.containers.'))
                                            for k in keys)
 
 
@@ -746,18 +747,40 @@ def reap(dry):
                 stop_stack(name, cfg['stacks'][name], 'reaper: no lease')
         attempt(f'stop {name}', stop)
 
+    def stop_locked(proj, batch, names):
+        """Stops a project's containers, holding the start lock of each of its stacks throughout, unless one got a lease."""
+        if names:
+            with stack_lock(names[0], wait=0) as got:
+                if got:
+                    stop_locked(proj, batch, names[1:])
+                else:
+                    acted.append(f'{proj}: a stack is being started right now, left alone')
+            return
+        with State() as s:
+            s.prune(cfg)
+            if any(s.data['leases'].get(name) for name, st in cfg['stacks'].items() if st.get('project') == proj):
+                acted.append(f'{proj}: leased again, left running')
+                return
+        for n, cid in batch:
+            r = docker('stop', cid, timeout=120)
+            log(f'stop container {n}: reaper, unmanaged' + ('' if r.returncode == 0 else ' FAILED'))
+
     def stop_unmanaged():
         own, keep = managed_projects(cfg, set(started) | leased), set(cfg.get('keep', []))
+        configured = {st.get('project') for st in cfg['stacks'].values()} - {None}
+        batches = {}
         for n, cid, status, proj in containers():
             mins = up_minutes(status)
             if proj in own or n in keep or proj in keep or mins is None or mins < cfg.get('unmanaged_h', 12) * 60:
                 continue
-            if protected_container(cid):
+            # A restart policy only protects a container we know nothing about. A configured stack's compose file
+            # often sets one, and stopping keeps its data; `stacks.py up` brings it back.
+            if protected_container(cid, ignore_restart=proj in configured):
                 continue
             acted.append(f'stop container {n} (project {proj or "-"}): up {int(mins / 60)} h, no stack owns it')
-            if not dry:
-                r = docker('stop', cid, timeout=120)
-                log(f'stop container {n}: reaper, unmanaged' + ('' if r.returncode == 0 else ' FAILED'))
+            batches.setdefault(proj, []).append((n, cid))
+        for proj, batch in {} if dry else batches.items():
+            stop_locked(proj, batch, [name for name, st in cfg['stacks'].items() if st.get('project') == proj])
     attempt('unmanaged containers', stop_unmanaged)
 
     def colima_idle():

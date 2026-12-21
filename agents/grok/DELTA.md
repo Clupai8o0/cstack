@@ -5,7 +5,7 @@ Source: `agents/grok/DELTA.md`, linked in as `~/.grok/rules/shared-agent-layer.m
 
 ## Where you fit
 
-You are grok (Grok Build CLI on Grok 4.7), one of several agents on this Mac: two Claude Code accounts (`claude`, `cx`), Codex,
+You are grok (Grok Build CLI on Grok 4.7), one of several agents on this Mac: two Claude Code accounts (`claude`, `cx`), two Codex accounts (`codex`, `codex-plus`; `codex-3` is a client seat for Acme reviews only),
 OpenCode, dsh, kimi and you. You are usually called by Claude through `second_opinion.py` (route `grok:<model>`,
 e.g. `grok:grok-4.7`) for a review or second opinion on a personal project, often in a disposable worktree. The
 shared rules in `CLAUDE.md` apply to you too. Read "Claude" there as "any agent on this Mac".
@@ -24,5 +24,9 @@ shared rules in `CLAUDE.md` apply to you too. Read "Claude" there as "any agent 
 - **Sandbox.** Under `second_opinion.py` you may only write inside `--cwd` (and only with `--write`), `~/.grok`
   and scratch space, so a claim you cannot record is skipped, never blocking.
 - **No effort gate and no end-of-work recap.** Those are for interactive Claude sessions. Answer the task and stop.
-- **Model policy.** You may only work in folders whose policy is `personal`. Never read or touch confidential
-  folders: `projects/client-work/**` (client work), the notes vault, or anything unlisted in `model-policy.json`.
+- **Model policy.** You may only work in folders whose policy is `personal`, plus the notes vault
+  (`$CLUPAI_HOME`, policy `vault`: read all of it, owner 30 Nov 2026). Never read or touch confidential
+  folders: `projects/client-work/**` (client work), or anything unlisted in `model-policy.json`.
+- **Reading the vault.** It is at `$CLUPAI_HOME` on every machine (the Mac and the home-lab machines), synced every
+  10 min through the home-lab hub. Start with `hot.md`, then `index.md`, then a folder's `index.md`, then the note; don't
+  read the whole vault. Don't run git in it: the sync does that.

@@ -131,3 +131,21 @@ export const SharedAgentLayer = async (ctx) => {
         },
     };
 };
+
+// OpenCode 2.x plugin descriptor. Keep the v1 server and named export usable without the v2 SDK.
+export default {
+    id: "clupai.shared-agent-layer",
+    server: SharedAgentLayer,
+    async setup(ctx) {
+        const layer = await SharedAgentLayer({ directory: ctx.location?.directory });
+        await ctx.session.hook("prompt", layer["chat.message"]);
+        await ctx.session.hook("context", layer["experimental.chat.system.transform"]);
+        await ctx.tool.hook("execute.before", async (event) => {
+            await layer["tool.execute.before"](
+                { sessionID: event?.sessionID, tool: event?.tool },
+                { args: event?.input },
+            );
+        });
+        await ctx.event.subscribe(layer.event);
+    },
+};

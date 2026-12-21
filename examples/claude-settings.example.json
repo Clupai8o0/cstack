@@ -1,5 +1,5 @@
 {
-  "_about": "Merge the hooks block into ~/.claude/settings.json (install.sh --settings does it with a backup). Paths use $CLUPAI_HOME, default ~/clupai. reset.py and alerts.py hooks are the ones scripts/sync-agents.py --ui also adds.",
+  "_about": "Merge the hooks block into ~/.claude/settings.json (install.sh --settings does it with a backup). Paths use $CLUPAI_HOME, default ~/clupai. reset.py and alerts.py hooks are the ones scripts/sync-agents.py --ui also adds. Two entry points ship unwired on purpose: guardrails.py pretool (deny and stop rules only, meant for \"onFailure\": \"block\") and reset.py precompact (PreCompact, matcher auto); see docs/roadmap.md.",
   "hooks": {
     "SessionStart": [
       {
@@ -85,7 +85,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLUPAI_HOME:-$HOME/clupai}\"/hooks/memory_guard.py pretool",
-            "timeout": 10
+            "timeout": 90
           }
         ]
       },
@@ -96,6 +96,16 @@
             "type": "command",
             "command": "python3 \"${CLUPAI_HOME:-$HOME/clupai}\"/hooks/claims.py pretool",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLUPAI_HOME:-$HOME/clupai}\"/hooks/agent_effort.py pretool",
+            "timeout": 5
           }
         ]
       }
@@ -139,6 +149,16 @@
             "type": "command",
             "command": "python3 \"${CLUPAI_HOME:-$HOME/clupai}\"/hooks/alerts.py clear tool",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLUPAI_HOME:-$HOME/clupai}\"/hooks/multimodel.py posttool",
+            "timeout": 10
           }
         ]
       }

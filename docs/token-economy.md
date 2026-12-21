@@ -39,11 +39,11 @@ Don't use for subagents: Opus at xhigh or max, Sonnet 5.5 high (costs as much as
 | Pass `model` per agent when a lead picks agents | 10 Oct: an agent defined as Haiku ran on Sonnet because the lead chose the model |
 | Strip the effort-gate line from headless output you parse | Sonnet 5.5 low and Haiku 5.5 sometimes echo it into answers |
 | Codex reviews every code change, on the diff (since 21 Oct) | It costs almost no Claude usage. `second_opinion.py --review` puts the diff in the prompt: in Sep, 302 Codex reviews through MCP used 267M input tokens (median 553k each) |
-| Review on Codex's out-of-quota days | Grok 4.7 on personal folders; an Opus 5.5 high subagent on confidential ones |
+| Review on Codex's out-of-quota days | The other Codex login first; then Grok 4.7 on personal folders, an Opus 5.5 high subagent on confidential ones |
 | Reset context near 200k | A call at 600-900k costs about 3x a call at 200k (estimate: $0.38 vs $0.13) |
 | Auto-compact at 250k in every account | In the week to 23 Sep, 59% of Claude spend was on calls past 200k; with auto-compact on, it was 10-14% in the four weeks to 24 Oct |
 | `/compact` and `/clear` + handoff cost the same | $0.81 vs $0.69 at 563k; pick the handoff if another session continues |
-| Don't switch effort mid-session on Opus | It drops the prompt cache: the next call re-reads everything at full price |
+| Don't switch effort mid-session on Opus 5 and older | It drops the prompt cache: the next call re-reads everything at full price. The 5.5 models and Fable 5.1 keep the cache |
 | Keep agents short; split past ~100 steps | 10 long agents were 71% of past Opus usage |
 | Keep installed skills small | The skill listing cost tokens in every agent (estimate: ~7.5k before cleanup) |
 | Recall memories per prompt, don't preload | `memory_recall.py` keeps `MEMORY.md` to pinned notes only |
@@ -59,6 +59,19 @@ Don't use for subagents: Opus at xhigh or max, Sonnet 5.5 high (costs as much as
 | Headless runs | Never stops |
 
 Effort is the user's call. Agents get their own `effort` per call.
+
+## Effort guard for subagents
+
+**Subagents run at low effort unless they review or write prose, and a hook enforces it.**
+
+In the week to 1 Nov 2026, 158 of 233 workflow agent setups asked for high effort, and subagents at high cost
+$1,321 against $123 at low. A rule alone did not change that, so:
+
+| Layer | What it does |
+|---|---|
+| `hooks/agent_effort.py` (PreToolUse on Agent and Workflow) | A subagent with no effort gets low (high for a review or prose job). High on other work becomes low, except on Fable. Coding whose brief names a test run and no model goes to Sonnet. Claude is told what changed; nothing is blocked. `AGENT_EFFORT_GUARD=warn` only warns |
+| `CLAUDE_CODE_SUBAGENT_EFFORT=low` | Set by `sync-agents.py --ui` in each account: the default for any subagent that names no effort |
+| `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=20` | Set the same way: a ceiling on a fan-out. Claude Code raised its default from 20 to 64; 20 is kept so one workflow cannot outrun the machine's memory |
 
 ## Start a session
 
@@ -93,14 +106,25 @@ Finish with the recap. No questions mid-work; put decisions in the recap checkli
 1. Scope at `/effort xhigh` in its own short session. Write the result to a file.
 2. `/clear`, `/effort high`, and execute from that file with Opus 5.5 low workers.
 
-## Mixed-model flow (open and personal projects only)
+## Mixed-model flow (open and personal projects; the default there)
 
 1. Claude (Opus 5.5 high) writes the spec and acceptance tests into the repo.
 2. Make a disposable worktree: `git worktree add ../wt-<task> -b <task>`.
-3. Delegate: `second_opinion.py spec.md --cwd ../wt-<task> --write --ladder dsh:deepseek-flash`
-   (or `--ladder codex:gpt-6.1-sol` when Claude quota is tight and Codex has room).
+3. Delegate: `second_opinion.py spec.md --cwd ../wt-<task> --write --ladder pool:backend`
+   (or `pool:frontend`, `pool:bulk`; name one route only when a piece needs that model).
 4. Claude runs the tests, reads the diff, fixes small things, merges. Then a review pass.
-5. Only worth it when the spec is clear and the change is big. For small edits, start-up and review cost as much as doing it.
+5. Only worth it when the spec is clear. For a few-line edit, start-up and review cost as much as doing it.
+
+`hooks/multimodel.py` warns once Claude has written 150 code lines on such a folder with no outside build, then
+every 400. A weekly audit lists the sessions that skipped outside builders and the reasons they gave.
+
+## Spread work across subscriptions
+
+| Rule | How |
+|---|---|
+| Use every plan about equally | A `pool:NAME` ladder tries the builder with the fewest builds this week first, per plan quota (`route-balance.json`; weight 2 takes twice the share, weight 0 is a reserve). With a usage snapshot, a plan that resets within 36 h with 10% or more left goes first until used up, and the others are scaled by how far ahead of or behind an even pace they are (`scripts/route_policy.py`). `second_opinion.py --usage` shows counts and order |
+| Subscription plans only (since 17 Dec 2026) | Pay-per-token routes (DeepSeek, OpenRouter, Kimi) used credit too fast, so they are paused in `paused-routes.json` and skipped. Delete a line to bring one back, and leave no comma after the last line: a file that is not valid JSON pauses every route |
+| Don't wait on a quota date | "Out until <date>" is a guess. `multimodel.py probe` re-checks every builder (cached 45 min); a quota error in a run refreshes it and tells the session which routes answer |
 
 ## Context size
 
@@ -112,7 +136,7 @@ Finish with the recap. No questions mid-work; put decisions in the recap checkli
 | Reset yourself at a break point | Write `<project>/.claude/handoff.md`, then `hooks/reset.py request clear` (or `request compact --focus "..."`). The Stop hook types the command when the turn ends and the fresh context gets the handoff |
 | When to reset | Instructions are in a plan or handoff and context is over ~100k; a milestone is done and it is over ~150k; or after the 2nd compaction (each compaction keeps about half the detail of the one before) |
 | Never reset | With background tasks or agents running, a queue turn held, a result the user still has to read, from a subagent, or mid-debug before findings are written down |
-| Check it weekly | `scripts/usage_report.py` prints the share of spend past 200k; `--write` keeps one row per week |
+| Check it weekly | `scripts/usage_report.py` prints the share of spend past 200k and the cache hit ratio per model (cache reads over all input tokens); `--write` keeps one row per week |
 
 `reset.py` only works in kitty (it types into the window with kitty remote control). It refuses without a fresh
 handoff and past 3 resets an hour; `reset.py off` turns it off everywhere.
