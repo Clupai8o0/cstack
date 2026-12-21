@@ -45,6 +45,7 @@ What changed in this public copy, newest first. The private layer it is exported
 | The sync sets Remote Control at startup only after a choice is saved with `remote_control.py set all\|lab`; with none saved it leaves each account's setting alone (it used to turn it on) | `scripts/sync-agents.py` |
 | `route_policy.health_rows` no longer raises on a usage snapshot row with no title | `scripts/route_policy.py` |
 | The cleanup creates the folder for its restore list, and writes the list (before it removes anything) only when there is something to remove. One process list that misses a live process no longer stops the nightly run: it looks again, up to four times, and asks about the missed ones alone | `hooks/worktree_cleanup.py` |
+| The cleanup no longer stops on the `/usr/bin/login` that sits above each terminal shell. It runs as root, so `lsof` cannot read it, and the nightly run failed whenever a terminal was open. Any other process it cannot read still stops the run | `hooks/worktree_cleanup.py` |
 | The public sync links the four core skills this repo ships, not two it does not | `scripts/sync-agents.py` |
 | The installer copies the pool and paused-route examples, and links the `ship` skill | `install.sh` |
 | An OpenCode 2 entry beside the v1 plugin (not yet run on a real OpenCode 2) | `agents/opencode/shared-agent-layer.js` |
