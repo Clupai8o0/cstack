@@ -179,7 +179,12 @@ def strip_redirects(text):
             continue
         elif ch in '\'"':
             quote = ch
-        elif ch in '<>' and not text.startswith(('<<', '<(', '>('), i):
+        elif text.startswith('<<', i):               # a heredoc or here-string: keep the whole operator
+            end = i + len(text[i:]) - len(text[i:].lstrip('<'))
+            out.append(' ' + text[i:end])            # apart from a path written right before it (`file<<EOF`)
+            i = end
+            continue
+        elif ch in '<>' and not text.startswith(('<(', '>('), i):
             j = len(out)
             while j and out[j - 1].isdigit():
                 j -= 1
@@ -192,7 +197,8 @@ def strip_redirects(text):
                 i += 1
             while i < len(text) and text[i] in ' \t':
                 i += 1
-            target = re.match(r"""(?:[^\s'"\\;&|<>()]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""", text[i:], re.S)
+            # (a target that is a `...` or $(...) command is left in place for the checks that read those)
+            target = re.match(r"""(?:[^\s'"\\;&|<>()`$]|\$(?!\()|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""", text[i:], re.S)
             i += target.end()
             out.append(' ')
             continue
@@ -213,10 +219,13 @@ def destructive_git_blocked(command, cwd, sid):
     # `... | xargs git restore --` gets its paths from the pipe: none of them are in the words we see
     # (quoted text is masked first, so a `&` or `;` inside quotes does not end the command)
     masked = re.sub(r"'[^']*'|" r'"(?:[^"\\]|\\.)*"', lambda m: 'Q' * len(m.group()), command)
-    fed = bool(re.search(r'\bxargs\b[^;&|\n]*\bgit\b[^;&|\n]*\b(?:checkout|switch|restore|stash|reset|clean)\b', masked))
+    piped = r'\bxargs\b[^;&|\n]*\bgit\b[^;&|\n]*\b(?:checkout|switch|restore|stash|reset|clean)\b'
+    fed = bool(re.search(piped, masked) or re.search(piped, command))   # unmasked: `bash -c "xargs git restore"`
     # Redirections go before wrappers (`timeout 5 git ...`) are unwrapped: unwrapping quotes every word, and a
     # quoted `2>/dev/null` would read as a path. Text inside `bash -c "..."` is stripped below, once it is bare.
-    for text, here in guardrails.bounded(guardrails.expanded_starts, strip_redirects(command), os.path.realpath(cwd)):
+    # A command with a heredoc is left whole: its body is text, read by the parser that follows.
+    whole = command if '<<' in command else strip_redirects(command)
+    for text, here in guardrails.bounded(guardrails.expanded_starts, whole, os.path.realpath(cwd)):
         bare = guardrails.strip_assign(text)
         if not here or not re.match(r'(?:\S*/)?git\s', bare):
             continue

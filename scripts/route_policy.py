@@ -245,8 +245,9 @@ def health_rows(snapshot, harness=None, now_ms=None):
         return []
     now = int(time.time() * 1000) if now_ms is None else now_ms
     out = []
-    for row in snapshot.get('health') or []:
-        if not isinstance(row, dict) or row.get('muted'):
+    # Cleaned again here: a caller can hand in a snapshot that did not come through `load_snapshot`.
+    for row in _health_rows(snapshot.get('health')):
+        if row.get('muted'):
             continue
         if harness is not None and row.get('harness') != harness:
             continue

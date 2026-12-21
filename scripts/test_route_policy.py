@@ -265,6 +265,10 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(route_policy.health_lines(snap, NOW), [])
         self.assertEqual(route_policy.health_lines(None, NOW), [])
         self.assertEqual(route_policy.health_lines({'health': 'x'}, NOW), [])
+        # A hand-made snapshot with rows that have no usable title must not raise.
+        raw = {'health': [{'kind': 'signedOut'}, {'kind': 'expiring', 'title': 5, 'until': NOW - 1},
+                          {'kind': 'signedOut', 'title': 'Grok is signed out', 'harness': 'grok'}, 'x']}
+        self.assertEqual(route_policy.health_lines(raw, NOW), ['fix: Grok is signed out'])
 
 
 class RouteHarnessAndStateTests(unittest.TestCase):
