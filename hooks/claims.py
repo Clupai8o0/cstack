@@ -211,8 +211,12 @@ def destructive_git_blocked(command, cwd, sid):
     # one written after the verb, in the same simple command, adds paths we cannot see to the ones we can
     sub_paths = bool(re.search(r'\bgit\b[^;&|\n]*?\b(?:checkout|restore)\b[^;&|\n]*(?:\$\(|`)', command))
     # `... | xargs git restore --` gets its paths from the pipe: none of them are in the words we see
-    fed = bool(re.search(r'\bxargs\b[^;&|\n]*\bgit\b[^;&|\n]*\b(?:checkout|switch|restore|stash|reset|clean)\b', command))
-    for text, here in guardrails.bounded(guardrails.expanded_starts, command, os.path.realpath(cwd)):
+    # (quoted text is masked first, so a `&` or `;` inside quotes does not end the command)
+    masked = re.sub(r"'[^']*'|" r'"(?:[^"\\]|\\.)*"', lambda m: 'Q' * len(m.group()), command)
+    fed = bool(re.search(r'\bxargs\b[^;&|\n]*\bgit\b[^;&|\n]*\b(?:checkout|switch|restore|stash|reset|clean)\b', masked))
+    # Redirections go before wrappers (`timeout 5 git ...`) are unwrapped: unwrapping quotes every word, and a
+    # quoted `2>/dev/null` would read as a path. Text inside `bash -c "..."` is stripped below, once it is bare.
+    for text, here in guardrails.bounded(guardrails.expanded_starts, strip_redirects(command), os.path.realpath(cwd)):
         bare = guardrails.strip_assign(text)
         if not here or not re.match(r'(?:\S*/)?git\s', bare):
             continue

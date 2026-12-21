@@ -22,6 +22,13 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest]
         python: ['3.9', '3.13']
+        # The newest Ubuntu image no longer offers Python 3.9 (stock macOS still ships it), so that one runs on 24.04.
+        exclude:
+          - os: ubuntu-latest
+            python: '3.9'
+        include:
+          - os: ubuntu-24.04
+            python: '3.9'
     steps:
       # Actions are pinned to a commit, not a tag: a tag can be moved to different code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

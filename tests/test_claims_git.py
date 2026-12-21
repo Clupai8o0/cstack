@@ -57,7 +57,9 @@ class ClaimsGit(Sandbox):
                     'git diff --name-only -z | xargs -0 git restore --', 'git ls-files -m | xargs git checkout --',
                     'git ls-files -m | xargs git restore', 'git restore -- oth{er,ers}*', 'git restore -- {a,b}.txt',
                     'git restore -- "other file.txt">/dev/null', 'git restore -- "other file.txt" 2>&1 >log',
-                    'printf x | xargs git stash push -- mine.txt',
+                    'printf x | xargs git stash push -- mine.txt', 'timeout 5 git checkout -f HEAD 2>/dev/null',
+                    'nice git checkout -f >/dev/null 2>&1', 'bash -c "git checkout -f HEAD 2>/dev/null"',
+                    'printf x | xargs git -C "R&D/.." restore --',
                     # git's own options before the verb, and shell options before -c
                     'git -P stash', 'git --no-pager stash', 'git --git-dir=.git reset --hard',
                     'git --git-dir .git reset --hard', 'git -c core.pager=cat --no-pager clean -fd',
