@@ -1,5 +1,5 @@
 {
- "_about": "Copy to $CLUPAI_HOME/guardrails.json (install.sh does this and expands ~, because dir must be an absolute path). Sessions add rules with `hooks/guardrails.py learn`. These are lessons of the kind sessions learn, with names removed.",
+ "_about": "Copy to $CLUPAI_HOME/guardrails.json (install.sh does this and expands ~, because dir must be an absolute path). Sessions add rules with `hooks/guardrails.py learn`. These are lessons of the kind sessions learn, with names removed. Rules g8 to g11 stop deletes on hosted infrastructure and data stores, and carry test pairs that `hooks/guardrails.py check` runs.",
  "rules": [
   {
    "id": "g1",
@@ -70,6 +70,58 @@
    "by": "example",
    "learned": "2026-09-01 00:00:00 +0000",
    "hits": 0
+  },
+  {
+   "id": "g8",
+   "match": "^(?:railway|fly|flyctl|vercel|netlify|heroku|supabase|doctl|neonctl|pscale|wrangler)\\b.*(?:[\\s:](?:delete|destroy)(?:\\s|$)|\\s(?:rm|remove|down)(?:\\s|$)|pg:reset|\\sreset\\s.*--linked)",
+   "action": "stop",
+   "why": "could break: a delete on a hosting platform removes the live app, its database or its volume, and backups stored on that volume go with it. Instead: name the exact project and environment, check a backup exists somewhere else, and get the user to confirm before any production target",
+   "by": "example",
+   "learned": "2026-12-21 00:00:00 +0000",
+   "hits": 0,
+   "tests": {
+    "must_match": "railway volume delete --volume data",
+    "must_not_match": "vercel inspect delete-preview.example.com"
+   }
+  },
+  {
+   "id": "g9",
+   "match": "^(?:gcloud|gsutil|firebase|aws|az|kubectl|helm|terraform|tofu|pulumi)\\b.*(?:[\\s:](?:delete|destroy|terminate|purge|rm|rb|uninstall)(?!\\S)|\\s(?:delete|terminate)-|:remove|--delete\\b|apply .*-destroy)",
+   "action": "stop",
+   "why": "could break: a cloud delete or destroy is permanent and may take production data, and a token scoped wider than you think reaches more than the resource you meant. Instead: list what the command will remove, confirm the project or account, and ask the user before any shared or production resource",
+   "by": "example",
+   "learned": "2026-12-21 00:00:00 +0000",
+   "hits": 0,
+   "tests": {
+    "must_match": "gcloud sql instances delete prod-db",
+    "must_not_match": "terraform plan -destroy"
+   }
+  },
+  {
+   "id": "g10",
+   "match": "^docker(?:-compose|\\s(?:.*\\s)?compose)\\s(?:.*\\s)?(?:down|rm)\\b.*(?:\\s-\\w*v\\w*\\b|--volumes)|^docker\\s(?:.*\\s)?(?:volume\\s+(?:rm|prune)|system\\s+prune\\b.*--volumes)",
+   "action": "stop",
+   "why": "could break: removing volumes deletes the local database another session may be using. Stopping a stack keeps its data; this does not. Instead: stop the stack without the volume flag, or check nobody else has it up and the data can be rebuilt",
+   "by": "example",
+   "learned": "2026-12-21 00:00:00 +0000",
+   "hits": 0,
+   "tests": {
+    "must_match": "docker compose down -v",
+    "must_not_match": "docker compose down"
+   }
+  },
+  {
+   "id": "g11",
+   "match": "(?i)^(?:dropdb\\s|(?:psql|mysql|sqlite3|mongosh|redis-cli)\\s[\\s\\S]*(?:\\bdrop\\s+(?:table|database|schema)|\\btruncate\\s|\\bflushall|\\bflushdb|\\bdropDatabase|\\.drop\\())",
+   "action": "stop",
+   "why": "could break: a drop, truncate or flush cannot be undone, and a connection string in the environment may point at production. Instead: print the host and database name first, and run it only against a local or throwaway database unless the user confirmed",
+   "by": "example",
+   "learned": "2026-12-21 00:00:00 +0000",
+   "hits": 0,
+   "tests": {
+    "must_match": "psql -c \"DROP TABLE users\"",
+    "must_not_match": "psql -c \"select 1\""
+   }
   }
  ]
 }

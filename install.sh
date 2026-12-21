@@ -25,7 +25,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLUPAI_HOME="${CLUPAI_HOME:-$HOME/clupai}"
 CLAUDE_DIRS="${CLAUDE_DIRS:-$HOME/.claude}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-CORE_SKILLS="token-economy tool-scoping vault-skills"
+CORE_SKILLS="token-economy tool-scoping vault-skills ship"
 
 YES=0
 SETTINGS=0
@@ -89,6 +89,8 @@ fi
 
 # 2. your own config, from the examples
 [ -e "$REPO/model-policy.json" ] || plan "copy    examples/model-policy.example.json -> model-policy.json (edit it)"
+[ -e "$REPO/route-balance.json" ] || plan "copy    examples/route-balance.example.json -> route-balance.json (builder pools)"
+[ -e "$REPO/paused-routes.json" ] || plan "copy    examples/paused-routes.example.json -> paused-routes.json (routes switched off)"
 [ -e "$REPO/guardrails.json" ] || plan "copy    examples/guardrails.example.json -> guardrails.json (~ expanded)"
 
 # 3. each Claude config dir
@@ -135,6 +137,14 @@ if [ ! -e "$REPO/model-policy.json" ]; then
     cp "$REPO/examples/model-policy.example.json" "$REPO/model-policy.json"
     echo "copied  model-policy.json"
 fi
+# builder pools (`--ladder pool:NAME`) and the routes switched off; without these files a pool is unknown and
+# pay-per-token routes stay on
+for name in route-balance paused-routes; do
+    if [ ! -e "$REPO/$name.json" ]; then
+        cp "$REPO/examples/$name.example.json" "$REPO/$name.json"
+        echo "copied  $name.json"
+    fi
+done
 if [ ! -e "$REPO/guardrails.json" ]; then
     # guardrails.py compares absolute folders, so expand ~ once here
     sed "s#\"~/#\"$HOME/#g" "$REPO/examples/guardrails.example.json" > "$REPO/guardrails.json"

@@ -13,7 +13,8 @@ let isTickedByPerson = false
 
 const GUIDE = [
   'The person keeps a checklist pane beside this session.',
-  `Whenever you give them steps they must carry out themselves (a plan, a to-do list, a table of steps with who and by when), also call ${TOOL} with action "set" and the whole list, and still show the steps in your reply.`,
+  `Whenever you give them steps they must carry out themselves (a plan, a to-do list, a table of steps with who and by when), call ${TOOL} with action "set" and the whole list instead of writing the steps out in your reply.`,
+  'The pane (and the checklist beside a MonoCode chat) already shows them, so a second copy in the chat is noise: say in one line that the steps are on the checklist.',
   'When they say a step is done, or you finish one that is on the list, call it with action "check" and that step\'s number.',
   'Use "add" for a new step and "remove" for one that no longer applies. Keep each item under 70 characters; put the owner in "who" and the deadline in "by".',
   'Do not put your own tool steps on it. Leave the list alone when the person asks an unrelated question.',

@@ -269,6 +269,24 @@ def main():
     if ctx:
         groups.append(' '.join(ctx))
 
+    cw = data.get('context_window') if isinstance(data.get('context_window'), dict) else {}
+    usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
+    pc = data.get('prompt_cache')
+    for u in ({**usage, **pc} if isinstance(pc, dict) else usage, cw.get('current_usage')):
+        if not isinstance(u, dict):
+            continue
+        read, inp = num(u.get('cache_read_input_tokens')), num(u.get('input_tokens'))
+        if read is None or inp is None:
+            continue
+        writes = num(u.get('cache_creation_input_tokens'))
+        if writes is None and isinstance(u.get('cache_creation'), dict):
+            writes = sum(num(u['cache_creation'].get(k)) or 0 for k in ('ephemeral_5m_input_tokens',
+                                                                       'ephemeral_1h_input_tokens'))
+        total = inp + read + (writes or 0)
+        if 0 <= read <= total and 0 < total < float('inf'):
+            groups.append(fg('dim', f'󰁯 {round(read / total * 100)}% cache'))
+            break
+
     # 5-hour and weekly subscription limits
     limits = []
     for key, label in (('five_hour', '󱎫 5h'), ('seven_day', '󰃭 wk')):

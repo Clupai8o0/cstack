@@ -8,8 +8,8 @@ that apply to all work (feedback and user notes) and recalls the rest per prompt
            weighted by how rare each word is across all memories
   graph  = a memory linked by [[name]] from a strong match gets part of that match's score, so related memories
            come along even when they share no words with the prompt
-  scope  = memories are gathered from every account (main, cx) for this folder and each folder above it, so a
-           memory one account wrote reaches the others, and Codex, OpenCode and dsh too
+  scope  = memories are gathered from every account (main, cx) for this folder, a worktree's main repo, and each
+           folder above them, so a memory one account wrote reaches the others, and Codex, OpenCode and dsh too
 
   memory_recall.py prompt [--agent A]         UserPromptSubmit hook: adds the top matches as context (each at most
                                               once per session)
@@ -145,14 +145,17 @@ def origins_allowed(memdir, agent):
 
 
 def memory_dirs(cwd, own=None, agent='claude'):
-    """Every account's memory dir for cwd and each folder above it (up to $HOME), own session's dir first.
+    """Every account's memory dir for cwd, a linked worktree's main repo, and each folder above them (up to $HOME),
+    own session's dir first. A Claude worktree session may see a main-store memory its MEMORY.md already gave it:
+    repeated once a session is harmless, and guessing what it loaded could hide a memory it never saw.
     For an outside model, only folders model-policy.json lets it see: a personal project's memories reach dsh,
     but the memories of the folder above it (unlisted, so confidential) do not."""
     dirs, d = [], os.path.realpath(cwd or os.getcwd())
     chain = []
-    while d.startswith(HOME) and d != HOME:
-        chain.append(d)
-        d = os.path.dirname(d)
+    for d in (d, main_repo(d)):
+        while d.startswith(HOME) and d != HOME and d not in chain:
+            chain.append(d)
+            d = os.path.dirname(d)
     for folder in chain:
         if not allowed(folder, agent):
             continue
@@ -393,7 +396,15 @@ def share(memdir, check=False):
     os.makedirs(STATE, exist_ok=True)
     lock = os.path.join(STATE, 'share-' + hashlib.sha1(target.encode()).hexdigest()[:12] + '.lock')
     with open(lock, 'a') as lf:
-        fcntl.flock(lf, fcntl.LOCK_EX)          # two sessions starting in one folder at once
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                fcntl.flock(lf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('memory share lock busy')
+                time.sleep(0.05)
         if os.path.islink(target) or (os.path.lexists(memdir) and
                                       os.path.realpath(memdir) == os.path.realpath(target) and
                                       not os.path.islink(memdir)):
@@ -443,6 +454,21 @@ def git(cwd, *args):
         return r.stdout.strip() if r.returncode == 0 else ''
     except (OSError, subprocess.SubprocessError):
         return ''
+
+
+def main_repo(cwd):
+    """Main checkout of a linked worktree, or nothing for other Git layouts or failures."""
+    try:
+        paths = git(cwd, 'rev-parse', '--git-common-dir', '--git-dir').splitlines()
+        if len(paths) != 2 or not all(paths):
+            return ''
+        common, local = [os.path.realpath(os.path.join(cwd, p)) for p in paths]
+    except (OSError, ValueError):
+        return ''
+    if os.path.basename(common) != '.git' or common == local:
+        return ''
+    main = os.path.dirname(common)
+    return main if git(main, 'rev-parse', '--show-toplevel') == main else ''
 
 
 def own_memdir(data):
@@ -534,6 +560,8 @@ def hook(event):
         if own:
             try:
                 share(own)                     # this account's dir -> the one shared store for the folder
+            except TimeoutError:
+                return 0                       # the other session is still merging this memory
             except OSError:
                 pass
             fold(own)                          # this session already loaded MEMORY.md; the fold is for the next one
