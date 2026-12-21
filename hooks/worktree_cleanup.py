@@ -82,13 +82,25 @@ def chats():
 
 
 def my_processes():
-    """{pid: start time} of this user's processes; a pid whose start time changed went to another process."""
-    rows = [l.split(None, 2) for l in run(["ps", "-U", str(os.getuid()), "-o", "pid=,stat=,lstart="]).splitlines()]
-    if any(len(r) != 3 for r in rows):
+    """{pid: start time} of this user's processes; a pid whose start time changed went to another process.
+
+    Left out: the `/usr/bin/login` above each terminal shell. It runs as root, so lsof may not read it, and no
+    session works inside it (its shell is listed on its own). Anything else lsof cannot read still stops the run.
+    """
+    me = str(os.getuid())
+    rows = [l.split(None, 3) for l in run(["ps", "-U", me, "-o", "pid=,uid=,stat=,lstart="]).splitlines()]
+    if any(len(r) != 4 for r in rows):
         raise RuntimeError("ps gave a process with no start time")
     if str(os.getpid()) not in {r[0] for r in rows}:
         raise RuntimeError("ps did not list this process, so its list cannot be trusted")
-    return {pid: start for pid, stat, start in rows if "Z" not in stat and "E" not in stat}     # not zombies or exiting ones
+    other, logins = [r[0] for r in rows if r[1] != me], set()
+    if other:      # runs as someone else: only a terminal's login is known to be harmless
+        for l in run(["ps", "-o", "pid=,comm=", "-p", ",".join(other)], ok=(0, 1)).splitlines():
+            pid, _, comm = l.strip().partition(" ")
+            if comm.strip() == "/usr/bin/login":
+                logins.add(pid)
+    return {pid: start for pid, uid, stat, start in rows
+            if pid not in logins and "Z" not in stat and "E" not in stat}     # not zombies or exiting ones
 
 
 def lsof_cwds(pids=()):
