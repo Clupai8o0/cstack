@@ -11,6 +11,8 @@ What changed in this public copy, newest first. The private layer it is exported
 | `move` and `group` actions, `group` on an item | `mods/side-checklist/hooks/register.tsx` | A long list read as one block. The model can now break it into parts under short headings, and put a step at another number without resending the list |
 | Steps the model does itself take `who: "agent"` | the mod's guide text | A GUI can show the person's steps apart from the agent's |
 | A long heading is cut before an emoji, never through it | `mods/side-checklist/hooks/register.tsx` | Half an emoji cannot be saved as JSON, so one long heading could fail a save |
+| A heading loses stray half characters and a trailing space left by the cut; a `group` that is not text is an error | `mods/side-checklist/hooks/register.tsx` | The heading is then the same in the terminal pane and in a GUI that rebuilds the list, and a bad call is not read as "take the heading off" |
+| A stray half character in a step's text, owner, date or the title shows as a � mark | `mods/side-checklist/hooks/register.tsx` | Half a character cannot be saved; swapping it keeps the step, so step numbers stay the same everywhere |
 
 ## 22 Dec 2026
 

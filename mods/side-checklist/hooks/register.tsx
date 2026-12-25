@@ -34,6 +34,16 @@ function describe(c: Checklist): string
   return `${c.title}\n${rows.join('\n')}`
 }
 
+// Half of a two-part character (an emoji, say) with no other half beside it.
+const HALF = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
+
+// Text with any such half shown as a "\ufffd" mark: it cannot be saved as it is.
+// Swapped, not dropped, so a step stays a step and the numbers stay the same. MonoCode's fold does the same.
+function whole(text: string): string
+{
+  return text.replace(HALF, '\ufffd')
+}
+
 function toItems(raw: unknown): ChecklistItem[]
 {
   if (!Array.isArray(raw)) {
@@ -41,15 +51,15 @@ function toItems(raw: unknown): ChecklistItem[]
   }
   return raw.flatMap(one => {
     if (typeof one === 'string') {
-      return [{ text: one, isDone: false }]
+      return [{ text: whole(one), isDone: false }]
     }
     if (one && typeof one === 'object' && typeof (one as { text?: unknown }).text === 'string') {
       const o = one as { text: string; done?: unknown; who?: unknown; by?: unknown; group?: unknown }
       return [{
-        text: o.text,
+        text: whole(o.text),
         isDone: o.done === true,
-        ...(typeof o.who === 'string' && o.who ? { who: o.who } : {}),
-        ...(typeof o.by === 'string' && o.by ? { by: o.by } : {}),
+        ...(typeof o.who === 'string' && o.who ? { who: whole(o.who) } : {}),
+        ...(typeof o.by === 'string' && o.by ? { by: whole(o.by) } : {}),
         ...(groupName(o.group) ? { group: groupName(o.group) } : {}),
       }]
     }
@@ -63,9 +73,11 @@ function groupName(raw: unknown): string
   if (typeof raw !== 'string') {
     return ''
   }
-  const cut = raw.trim().slice(0, 80)
+  // Half of a two-part character with no other half beside it is dropped first.
+  const cut = raw.replace(HALF, '').trim().slice(0, 80)
   // A cut inside an emoji drops the whole emoji: half of one cannot be saved.
-  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut
+  // Trimmed again, so a cut that ends on a space gives the same heading everywhere.
+  return (/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut).trimEnd()
 }
 
 // Applies one tool call to the list; answers the error text, or null.
@@ -75,7 +87,7 @@ function apply(c: Checklist, input: Record<string, unknown>): { next: Checklist;
   const numbers = Array.isArray(input.numbers) ? input.numbers : typeof input.number === 'number' ? [input.number] : []
   const bad = numbers.find(n => typeof n !== 'number' || n < 1 || n > c.items.length)
   if (action === 'set') {
-    const title = typeof input.title === 'string' && input.title ? input.title : c.title
+    const title = typeof input.title === 'string' && input.title ? whole(input.title) : c.title
     return { next: { title, items: toItems(input.items) }, error: null }
   }
   if (action === 'add') {
@@ -104,6 +116,9 @@ function apply(c: Checklist, input: Record<string, unknown>): { next: Checklist;
       return { next: { ...c, items: [...rest.slice(0, at), ...block, ...rest.slice(at)] }, error: null }
     }
     if (action === 'group') {
+      if (input.group !== undefined && input.group !== null && typeof input.group !== 'string') {
+        return { next: c, error: '"group" must be text; "" takes the heading off.' }
+      }
       const group = groupName(input.group)
       const items = c.items.map((item, i) => {
         if (!picked.has(i + 1)) {

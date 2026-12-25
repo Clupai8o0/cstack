@@ -88,6 +88,14 @@ test('move steps and file them under headings', async ($, on) => {
   // A long heading is cut before an emoji, never through it.
   const long = await $.tool.call({ tool: TOOL, action: 'group', numbers: [4], group: 'x'.repeat(79) + '🚀 launch' })
   expect(String(long.result)).toContain(`4. [ ] Build (agent) [${'x'.repeat(79)}]`)
+  const spaced = await $.tool.call({ tool: TOOL, action: 'group', numbers: [4], group: 'y'.repeat(79) + ' yz' })
+  expect(String(spaced.result)).toContain(`4. [ ] Build (agent) [${'y'.repeat(79)}]`)
+  const half = await $.tool.call({ tool: TOOL, action: 'group', numbers: [4], group: 'Ship \ud83d' })
+  expect(String(half.result)).toContain('4. [ ] Build (agent) [Ship]')
+  // In a step's own text the half is swapped for a mark, and the step stays a step.
+  const odd = await $.tool.call({ tool: TOOL, action: 'add', items: ['Tag \ud83d it', '\udc00'] })
+  expect(String(odd.result)).toContain('5. [ ] Tag \ufffd it')
+  expect(String(odd.result)).toContain('6. [ ] \ufffd')
 
   for (const surface of SURFACES) {
     const pane = await $.ui.mount({
