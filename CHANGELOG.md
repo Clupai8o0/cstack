@@ -14,6 +14,12 @@ What changed in this public copy, newest first. The private layer it is exported
 | A heading loses stray half characters and a trailing space left by the cut; a `group` that is not text is an error | `mods/side-checklist/hooks/register.tsx` | The heading is then the same in the terminal pane and in a GUI that rebuilds the list, and a bad call is not read as "take the heading off" |
 | A stray half character in a step's text, owner, date or the title shows as a � mark | `mods/side-checklist/hooks/register.tsx` | Half a character cannot be saved; swapping it keeps the step, so step numbers stay the same everywhere |
 
+**Grok reviews risky changes only.**
+
+| What | Where | Why |
+|---|---|---|
+| Grok is an extra pass on risky changes only; an Opus 5.5 high review stands in when Codex is out | `rules/CLAUDE.md`, `skills/_core/token-economy`, docs | It ran 182 times in a week, mostly as an extra reviewer, and used up a small plan |
+
 **Cursor and Grok are paused for coding until 28 Dec 2026.**
 
 | What | Where | Why |
