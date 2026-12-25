@@ -60,7 +60,12 @@ function toItems(raw: unknown): ChecklistItem[]
 // A heading as it is kept: trimmed and capped, '' for none. MonoCode's fold does the same.
 function groupName(raw: unknown): string
 {
-  return typeof raw === 'string' ? raw.trim().slice(0, 80) : ''
+  if (typeof raw !== 'string') {
+    return ''
+  }
+  const cut = raw.trim().slice(0, 80)
+  // A cut inside an emoji drops the whole emoji: half of one cannot be saved.
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut
 }
 
 // Applies one tool call to the list; answers the error text, or null.
