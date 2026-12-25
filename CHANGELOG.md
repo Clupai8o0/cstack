@@ -10,6 +10,7 @@ What changed in this public copy, newest first. The private layer it is exported
 |---|---|---|
 | `move` and `group` actions, `group` on an item | `mods/side-checklist/hooks/register.tsx` | A long list read as one block. The model can now break it into parts under short headings, and put a step at another number without resending the list |
 | Steps the model does itself take `who: "agent"` | the mod's guide text | A GUI can show the person's steps apart from the agent's |
+| A long heading is cut before an emoji, never through it | `mods/side-checklist/hooks/register.tsx` | Half an emoji cannot be saved as JSON, so one long heading could fail a save |
 
 ## 22 Dec 2026
 

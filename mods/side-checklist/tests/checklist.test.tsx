@@ -85,6 +85,10 @@ test('move steps and file them under headings', async ($, on) => {
   expect((await $.tool.call({ tool: TOOL, action: 'move', numbers: [2, 2], to: 1 })).deny).toContain('once')
   expect((await $.tool.call({ tool: TOOL, action: 'move', numbers: [9], to: 1 })).deny).toContain('No step 9')
 
+  // A long heading is cut before an emoji, never through it.
+  const long = await $.tool.call({ tool: TOOL, action: 'group', numbers: [4], group: 'x'.repeat(79) + '🚀 launch' })
+  expect(String(long.result)).toContain(`4. [ ] Build (agent) [${'x'.repeat(79)}]`)
+
   for (const surface of SURFACES) {
     const pane = await $.ui.mount({
       plugin: 'side-checklist',
