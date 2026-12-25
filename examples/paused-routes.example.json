@@ -1,9 +1,11 @@
 {
   "_about": "Routes the owner has switched off, by prefix. Read by second_opinion.py (skips them) and hooks/multimodel.py (leaves them out of the builder list). Delete a line to lift a pause, and keep the file valid JSON: no comma after the last line. A file that is there but is not valid JSON pauses every route until it is fixed, so a slip never switches a paid route back on. SECOND_OPINION_UNPAUSE=1 skips this file for one run.",
   "paused": {
-    "muse": "dropped by the owner (26 Nov 2026): not using Muse any more. Use dsh:deepseek-flash or cursor:composer-2.5 instead",
+    "muse": "dropped by the owner (26 Nov 2026): not using Muse any more. Use Codex or Antigravity instead",
     "dsh": "dropped by the owner (17 Dec 2026): pay-per-token credit runs out too fast; use subscription models only (Codex, Antigravity, Cursor, Grok, Claude)",
     "opencode": "dropped by the owner (17 Dec 2026): pay-per-token credit runs out too fast; use subscription models only (Codex, Antigravity, Cursor, Grok, Claude)",
-    "kimi": "dropped by the owner (17 Dec 2026): pay-per-token credit runs out too fast; use subscription models only (Codex, Antigravity, Cursor, Grok, Claude)"
+    "kimi": "dropped by the owner (17 Dec 2026): pay-per-token credit runs out too fast; use subscription models only (Codex, Antigravity, Cursor, Grok, Claude)",
+    "cursor": "paused by the owner (25 Dec 2026) until the plan resets on 28 Dec 2026, 8:16 pm Melbourne time: about 10% is left and it is kept for the owner's bots. Build and review with Codex, Antigravity or Claude instead. After that time, delete this line to lift the pause",
+    "grok": "paused by the owner (25 Dec 2026) until the plan resets on 28 Dec 2026, 8:16 pm Melbourne time: about 10% is left and it is kept for the owner's bots. Build and review with Codex, Antigravity or Claude instead. After that time, delete this line to lift the pause"
   }
 }
