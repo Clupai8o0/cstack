@@ -17,6 +17,8 @@ const GUIDE = [
   'The pane (and the checklist beside a MonoCode chat) already shows them, so a second copy in the chat is noise: say in one line that the steps are on the checklist.',
   'When they say a step is done, or you finish one that is on the list, call it with action "check" and that step\'s number.',
   'Use "add" for a new step and "remove" for one that no longer applies. Keep each item under 70 characters; put the owner in "who" and the deadline in "by".',
+  'Break a list of more than about six steps into parts: give each item a short "group" and steps sharing one show under that heading ("group" with numbers files steps already on the list; "move" with numbers and "to" puts them at that step number).',
+  'A step on the list that is yours to do gets who "agent": MonoCode shows those apart from the person\'s own.',
   'Do not put your own tool steps on it. Leave the list alone when the person asks an unrelated question.',
 ].join(' ')
 
@@ -27,7 +29,7 @@ function describe(c: Checklist): string
   }
   const rows = c.items.map((item, i) => {
     const meta = [item.who, item.by].filter(Boolean).join(', ')
-    return `${i + 1}. [${item.isDone ? 'x' : ' '}] ${item.text}${meta ? ` (${meta})` : ''}`
+    return `${i + 1}. [${item.isDone ? 'x' : ' '}] ${item.text}${meta ? ` (${meta})` : ''}${item.group ? ` [${item.group}]` : ''}`
   })
   return `${c.title}\n${rows.join('\n')}`
 }
@@ -42,16 +44,23 @@ function toItems(raw: unknown): ChecklistItem[]
       return [{ text: one, isDone: false }]
     }
     if (one && typeof one === 'object' && typeof (one as { text?: unknown }).text === 'string') {
-      const o = one as { text: string; done?: unknown; who?: unknown; by?: unknown }
+      const o = one as { text: string; done?: unknown; who?: unknown; by?: unknown; group?: unknown }
       return [{
         text: o.text,
         isDone: o.done === true,
         ...(typeof o.who === 'string' && o.who ? { who: o.who } : {}),
         ...(typeof o.by === 'string' && o.by ? { by: o.by } : {}),
+        ...(groupName(o.group) ? { group: groupName(o.group) } : {}),
       }]
     }
     return []
   })
+}
+
+// A heading as it is kept: trimmed and capped, '' for none. MonoCode's fold does the same.
+function groupName(raw: unknown): string
+{
+  return typeof raw === 'string' ? raw.trim().slice(0, 80) : ''
 }
 
 // Applies one tool call to the list; answers the error text, or null.
@@ -70,11 +79,36 @@ function apply(c: Checklist, input: Record<string, unknown>): { next: Checklist;
   if (action === 'clear') {
     return { next: EMPTY, error: null }
   }
-  if (action === 'check' || action === 'uncheck' || action === 'remove') {
+  if (action === 'check' || action === 'uncheck' || action === 'remove' || action === 'move' || action === 'group') {
     if (numbers.length === 0 || bad !== undefined) {
       return { next: c, error: `No step ${bad ?? '(none given)'}; the list has ${c.items.length}.` }
     }
     const picked = new Set(numbers as number[])
+    if (action === 'move') {
+      // The steps named travel as one block, in the order named; the first becomes step "to".
+      const to = input.to
+      if (typeof to !== 'number' || !Number.isInteger(to) || to < 1 || to > c.items.length) {
+        return { next: c, error: `"to" must be a step number from 1 to ${c.items.length}.` }
+      }
+      if (picked.size !== numbers.length) {
+        return { next: c, error: 'Name each step once.' }
+      }
+      const block = (numbers as number[]).map(n => c.items[n - 1])
+      const rest = c.items.filter((_, i) => !picked.has(i + 1))
+      const at = Math.min(to - 1, rest.length)
+      return { next: { ...c, items: [...rest.slice(0, at), ...block, ...rest.slice(at)] }, error: null }
+    }
+    if (action === 'group') {
+      const group = groupName(input.group)
+      const items = c.items.map((item, i) => {
+        if (!picked.has(i + 1)) {
+          return item
+        }
+        const { group: _old, ...rest } = item
+        return group ? { ...rest, group } : rest
+      })
+      return { next: { ...c, items }, error: null }
+    }
     if (action === 'remove') {
       return { next: { ...c, items: c.items.filter((_, i) => !picked.has(i + 1)) }, error: null }
     }
@@ -88,11 +122,11 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register({
       name: 'checklist',
-      description: 'Keep the checklist pane beside the session up to date: set the whole list, add steps, check or uncheck steps by number, remove steps, or clear it. Answers the list as it now stands.',
+      description: 'Keep the checklist pane beside the session up to date: set the whole list, add steps, check or uncheck steps by number, remove steps, move steps to another place, file steps under a group heading, or clear it. Answers the list as it now stands.',
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['set', 'add', 'check', 'uncheck', 'remove', 'clear'] },
+          action: { type: 'string', enum: ['set', 'add', 'check', 'uncheck', 'remove', 'move', 'group', 'clear'] },
           title: { type: 'string', description: 'Short heading, for "set".' },
           items: {
             type: 'array',
@@ -104,11 +138,14 @@ export const register: Register = on => {
                 done: { type: 'boolean' },
                 who: { type: 'string' },
                 by: { type: 'string' },
+                group: { type: 'string', description: 'Short heading; steps sharing one show together.' },
               },
               required: ['text'],
             },
           },
-          numbers: { type: 'array', items: { type: 'integer' }, description: 'Step numbers, from 1, for "check", "uncheck" and "remove".' },
+          numbers: { type: 'array', items: { type: 'integer' }, description: 'Step numbers, from 1, for "check", "uncheck", "remove", "move" and "group".' },
+          to: { type: 'integer', description: 'For "move": the step number the first moved step ends up at.' },
+          group: { type: 'string', description: 'For "group": the heading to file the steps under; leave out or "" to take them out of theirs.' },
         },
         required: ['action'],
       },
@@ -199,8 +236,12 @@ export const register: Register = on => {
             const meta = [item.who && item.who.toLowerCase() !== 'you' ? item.who : '', item.by ?? '']
               .filter(Boolean)
               .join(' · ')
+            // A heading shows where a run of steps under it starts.
+            const heading = item.group && item.group !== c.items[i - 1]?.group ? item.group : ''
             return (
-              <Box key={`row-${i}`} flexDirection="row" gap={1}>
+              <Box key={`row-${i}`} flexDirection="column">
+              {heading && <Text key={`group-${i}`} color="suggestion" bold>{heading}</Text>}
+              <Box flexDirection="row" gap={1}>
                 <Text color="claude">{isNext ? '›' : ' '}</Text>
                 <Button
                   key={`tick-${i}`}
@@ -212,6 +253,7 @@ export const register: Register = on => {
                   <Text color={item.isDone ? 'inactive' : 'text'} bold={isNext}>{`${i + 1}. ${item.text}`}</Text>
                   {meta && <Text color={item.isDone ? 'inactive' : 'suggestion'}>{meta}</Text>}
                 </Box>
+              </Box>
               </Box>
             )
           })}

@@ -2,6 +2,15 @@
 
 What changed in this public copy, newest first. The private layer it is exported from may have had a change earlier.
 
+## 25 Dec 2026
+
+**The checklist mod can move steps and file them under headings.**
+
+| What | Where | Why |
+|---|---|---|
+| `move` and `group` actions, `group` on an item | `mods/side-checklist/hooks/register.tsx` | A long list read as one block. The model can now break it into parts under short headings, and put a step at another number without resending the list |
+| Steps the model does itself take `who: "agent"` | the mod's guide text | A GUI can show the person's steps apart from the agent's |
+
 ## 22 Dec 2026
 
 **Caught up with eight weeks of the live layer (about 50 files behind), and upgraded it from a web sweep.**

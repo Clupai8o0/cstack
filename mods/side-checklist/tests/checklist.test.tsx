@@ -59,3 +59,49 @@ test('set, check, and tick from the pane', async ($, on) => {
   expect(String(now.result)).toContain('2. [ ] Send the DM')
   expect(String(now.result)).toContain('3. [ ] Send the deck (Alex)')
 })
+
+test('move steps and file them under headings', async ($, on) => {
+  on('ui.open', async () => ({ value: { isPlaced: true as const } }))
+  on('ui.close', async () => ({ value: undefined }))
+
+  const set = await $.tool.call({
+    tool: TOOL,
+    action: 'set',
+    title: 'Release',
+    items: [{ text: 'Bump', group: ' Prepare ' }, { text: 'Tag' }, { text: 'Build', who: 'agent' }, { text: 'Announce' }],
+  })
+  expect(String(set.result)).toContain('1. [ ] Bump [Prepare]')
+
+  const moved = await $.tool.call({ tool: TOOL, action: 'move', numbers: [4, 2], to: 1 })
+  expect(String(moved.result)).toContain('1. [ ] Announce\n2. [ ] Tag\n3. [ ] Bump [Prepare]\n4. [ ] Build (agent)')
+
+  const filed = await $.tool.call({ tool: TOOL, action: 'group', numbers: [1, 2], group: 'After' })
+  expect(String(filed.result)).toContain('1. [ ] Announce [After]\n2. [ ] Tag [After]')
+
+  const out = await $.tool.call({ tool: TOOL, action: 'group', numbers: [1] })
+  expect(String(out.result)).toContain('1. [ ] Announce\n2. [ ] Tag [After]')
+
+  expect((await $.tool.call({ tool: TOOL, action: 'move', numbers: [2] })).deny).toContain('"to" must be')
+  expect((await $.tool.call({ tool: TOOL, action: 'move', numbers: [2, 2], to: 1 })).deny).toContain('once')
+  expect((await $.tool.call({ tool: TOOL, action: 'move', numbers: [9], to: 1 })).deny).toContain('No step 9')
+
+  for (const surface of SURFACES) {
+    const pane = await $.ui.mount({
+      plugin: 'side-checklist',
+      surface,
+      component: 'Pane',
+      requestId: 'side-checklist',
+      props: {
+        title: 'Checklist',
+        isFocused: true,
+        bodyColumns: 40,
+        placement: 'dock',
+        scroll: { offset: 0, bodyRows: 20 },
+        view: {},
+      },
+    })
+    expect(await pane.find({ type: 'Text', text: 'After' })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: 'Prepare' })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '2. Tag' })).toBeDefined()
+  }
+})

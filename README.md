@@ -115,6 +115,8 @@ Mods are Claude Code plugins (panes, bands, tools) in `mods/<name>/`.
 - A mod folder holding an `OPT-IN` file is skipped; load it per session with `claude --plugin-dir <path>`.
 - `mods/side-checklist`: a checklist pane beside the session. When the model gives you steps to carry out, it also
   puts them on the pane with its `checklist` tool; you tick them off there and the model is told. `/checklist` opens it.
+  The model can file steps under short headings (`group`), move a step (`move`), and mark the ones it does
+  itself (`who: "agent"`).
 
 ## Scheduled jobs (launchd)
 

@@ -87,7 +87,8 @@ adds the `reset.py` and `alerts.py` rows too, and never removes or reorders exis
 - A mod is a Claude Code plugin (pane, band, tool, slash command) in `mods/<name>/` with a `.claude-plugin/plugin.json`.
 - `sync-agents.py --ui` lists every mod folder in `CLAUDE_CODE_PLUGIN_DIRS` in each Claude account's `settings.json`
   env, so it loads in every session. A folder holding an `OPT-IN` file is left out; with no mods left the key is removed.
-- `side-checklist` is the one shipped: a pane the model fills through its `checklist` tool and you tick off.
+- `side-checklist` is the one shipped: a pane the model fills through its `checklist` tool and you tick off. Steps can sit
+  under headings, and the model can move a step without resending the list.
 
 ## Readers of the shared state
 
