@@ -221,7 +221,7 @@ export CLUPAI_HOME=~/clupai        # add to your shell profile
 | GPT-6.1 Terra | `codex:gpt-6.1-terra` | Fast coder beside Sol when speed matters more than the cleanest code; not a reviewer |
 | Gemini 4 Neon, Carbon | `agy:gemini-4-neon-high`, `agy:gemini-4-carbon-high` | Builders in the pools (Antigravity plan); Claude models on Antigravity use a separate quota |
 | Cursor Composer 2.5 | `cursor:composer-2.5` | Builder in every pool, on personal folders (Cursor plan) |
-| Grok 4.7 (Grok Build) | `grok:grok-4.7` | Extra reviewer on personal folders, and the stand-in when Codex is out of quota; Grok plan quota |
+| Grok 4.7 (Grok Build) | `grok:grok-4.7` | Extra reviewer on personal folders, risky changes only; Grok plan quota |
 | DeepSeek V4 Flash | `dsh:deepseek-flash` | Paused (pay-per-token). When on: bulk worker and reviewer; always follow its code with a review; never for factual prose |
 | Kimi K3 | `kimi:kimi-k3` | Paused. Backup if DeepSeek is down |
 
@@ -243,7 +243,7 @@ Bake-off in one line each (10 real tasks from a production React Native + Fireba
 - Mixed setups (10-11 Oct): all passed 10/10; an Opus lead directing a cheap coder was fastest (26-30 min) and no better.
 - Gemini 4 Argon (14 Oct): 10/10 coding and 10 and 8 of 17 in review, at about twice Opus 5.5 high's price per review; routing not changed.
 - Grok Build: 10/10 coding, 2 of 3 bugs on the one review case run. Grok 4.7 via OpenRouter found 7 of 17.
-- Review set now: Codex + Opus 5.5 + GPT-6.3 Astra, plus Grok 4.7 on personal folders (in the bake-off it was DeepSeek Flash + Opus 5.5 + GPT-6 Astra).
+- Review set now: Codex + Opus 5.5 + GPT-6.3 Astra, plus Grok 4.7 on personal folders for risky changes (in the bake-off it was DeepSeek Flash + Opus 5.5 + GPT-6 Astra).
 - Every model missed most security-rules bugs. Those still need a human.
 
 ## Code review
@@ -253,9 +253,9 @@ Every code change gets a Codex review of the diff before it counts as done.
 - Command: `second_opinion.py - --cwd <repo> --review [--base BASE] --ladder codex` (the diff goes in the prompt with a findings-only brief).
 - Medium effort by default; `--codex-effort high` for client work and risky changes (auth, security, database rules,
   payments, migrations or deletes, concurrency, a diff over ~300 lines).
-- Extra passes: GPT-6.3 Astra on every folder Codex may see, plus Grok 4.7 on personal ones.
+- Extra passes: GPT-6.3 Astra on every folder Codex may see, plus Grok 4.7 on personal ones for risky changes only.
 - Backend that Sol wrote gets an Opus 5.5 high review instead of Codex.
-- Codex out of quota: the other Codex login first; then Grok 4.7 on personal folders, and on confidential ones an Opus 5.5 review subagent at high effort.
+- Codex out of quota: the other Codex login first; then an Opus 5.5 review subagent at high effort on every folder, plus Grok 4.7 on personal ones if the change is risky.
 - Every review that answers is stamped against the exact git tree; `hooks/reviews.py status` says whether the tree you have now was reviewed.
 - Diffs bound for any route but Codex are scanned for secrets first; a hit skips that route.
 - The `ship` skill puts it in order: checks, acceptance lines, review, fixes, stamp, commit, queue, merge, closeout.

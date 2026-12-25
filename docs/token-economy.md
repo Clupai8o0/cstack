@@ -39,7 +39,7 @@ Don't use for subagents: Opus at xhigh or max, Sonnet 5.5 high (costs as much as
 | Pass `model` per agent when a lead picks agents | 10 Oct: an agent defined as Haiku ran on Sonnet because the lead chose the model |
 | Strip the effort-gate line from headless output you parse | Sonnet 5.5 low and Haiku 5.5 sometimes echo it into answers |
 | Codex reviews every code change, on the diff (since 21 Oct) | It costs almost no Claude usage. `second_opinion.py --review` puts the diff in the prompt: in Sep, 302 Codex reviews through MCP used 267M input tokens (median 553k each) |
-| Review on Codex's out-of-quota days | The other Codex login first; then Grok 4.7 on personal folders, an Opus 5.5 high subagent on confidential ones |
+| Review on Codex's out-of-quota days | The other Codex login first; then an Opus 5.5 high subagent on every folder, plus Grok 4.7 on personal ones if the change is risky |
 | Reset context near 200k | A call at 600-900k costs about 3x a call at 200k (estimate: $0.38 vs $0.13) |
 | Auto-compact at 250k in every account | In the week to 23 Sep, 59% of Claude spend was on calls past 200k; with auto-compact on, it was 10-14% in the four weeks to 24 Oct |
 | `/compact` and `/clear` + handoff cost the same | $0.81 vs $0.69 at 563k; pick the handoff if another session continues |

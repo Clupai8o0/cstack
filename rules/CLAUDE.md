@@ -241,7 +241,7 @@ although the rules said to hand pieces out. So:
 
 | Work | Ladder | Builders (first with quota) | Reviewed by |
 |---|---|---|---|
-| Frontend (components, pages, styling) | `pool:frontend` | Claude sets the design and contract; Gemini 4 Neon and Claude Opus 5.5 on Antigravity, GPT-6.3 Astra, Cursor Composer 2.5 | Codex and Grok 4.7 |
+| Frontend (components, pages, styling) | `pool:frontend` | Claude sets the design and contract; Gemini 4 Neon and Claude Opus 5.5 on Antigravity, GPT-6.3 Astra, Cursor Composer 2.5 | Codex, plus Grok 4.7 on risky changes only |
 | Backend (APIs, data, services, scripts) | `pool:backend` | GPT-6.1 Sol, Gemini 4 Carbon and Neon, GPT-6.3 Astra, Cursor Composer 2.5 | Opus 5.5 high, plus Codex if Codex didn't write it, plus Grok |
 | Tests, bulk edits, migrations | `pool:bulk` | Gemini 4 Carbon and Neon, Claude Sonnet 5.5 on Antigravity, GPT-6.3 Astra, Cursor Composer 2.5; Haiku or Sonnet inside Claude | one review pass, as above |
 
@@ -278,7 +278,7 @@ Who does what (from a bake-off on a production React Native + Firebase app; full
 | **GPT-6.1 Terra** (`codex:gpt-6.1-terra`) | Fast coder beside Sol when speed matters more than the cleanest code (10/10 in 12 min vs Sol's 46); not a reviewer |
 | **Gemini 4** (`agy:gemini-4-neon-high`, `agy:gemini-4-carbon-high`) | Builders. Claude models on Antigravity draw on a separate quota |
 | **Cursor Composer 2.5** (`cursor:composer-2.5`) | Builder in every pool, on personal and notes folders |
-| **Grok 4.7** (`grok:grok-4.7`) | Reviewer on personal folders; stand-in when Codex is out |
+| **Grok 4.7** (`grok:grok-4.7`) | Extra reviewer on personal folders, risky changes only |
 | **DeepSeek V4 Flash** (`dsh:deepseek-flash`) | Paused (pay-per-token). When on: bulk worker and reviewer, always followed by a review pass. Never for factual prose: it made up an answer instead of saying "don't know" 96.5% of the time on a hallucination test |
 | **Kimi K3** (`kimi:kimi-k3`) | Paused. Backup only, for when DeepSeek is down |
 
@@ -310,10 +310,10 @@ python3 $CLUPAI_HOME/scripts/second_opinion.py PROMPT_FILE --cwd <project dir> [
   - Every change: `--ladder codex` (medium effort). Use `--codex-effort high` for client deliverables and risky
     changes: auth, security, database rules, payments, migrations or deletes, concurrency, a diff over ~300 lines.
   - Backend Sol wrote: an Opus 5.5 review at high effort replaces the Codex review.
-  - Extra passes: `codex:gpt-6.3-astra` on every folder Codex may see, plus `grok:grok-4.7` on personal ones
+  - Extra passes: `codex:gpt-6.3-astra` on every folder Codex may see, plus `grok:grok-4.7` on personal ones for risky changes only
     (and `dsh:deepseek-flash` on open and personal folders while it is unpaused).
-  - Codex out of quota (it says so, not a guess): switch to the other Codex login first. If both are out: Grok 4.7
-    on personal folders; on confidential ones an Opus 5.5 review subagent at high effort. Tell the user Codex was
+  - Codex out of quota (it says so, not a guess): switch to the other Codex login first. If both are out: an Opus 5.5
+    review subagent at high effort on every folder, plus Grok 4.7 on personal ones if the change is risky. Tell the user Codex was
     out. Database rules changes still need a second model and your own check.
 - **Review stamps.** Every route that answers a `--review` is recorded against the exact git tree in
   `<git common dir>/claude-reviews.jsonl`. `python3 $CLUPAI_HOME/hooks/reviews.py status` prints `reviewed`, or
