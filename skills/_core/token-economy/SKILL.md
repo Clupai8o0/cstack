@@ -9,6 +9,10 @@ Measured 17 Sep 2026 on the owner's real work: 23 model setups, 5 task types (fa
 bug fix, claim audit, PR review with 4 planted defects, mentor update), 2 runs each, blind
 judged by Opus 5 and Codex. Full results: `docs/routing.md`.
 
+> **Cursor and Grok are paused for coding until 28 Dec 2026, 8:16 pm Melbourne time** (owner, 25 Dec 2026): the last ~10% is for the
+> owner's bots. Wherever this skill names `cursor:` or `grok:`, use Codex, Antigravity or Claude instead. Details: the shared
+> `CLAUDE.md`, "Outside models". Delete this note when the pause is lifted.
+
 ## 1. Claude subagents: pick model and effort
 
 | Work | Model, effort | Measured |
