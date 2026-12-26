@@ -2,6 +2,14 @@
 
 What changed in this public copy, newest first. The private layer it is exported from may have had a change earlier.
 
+## 26 Dec 2026
+
+**Every decision in a reply gets its own boxes to click.**
+
+| What | Where | Why |
+|---|---|---|
+| A decision is a question with one box per choice under it, the recommended one first; never two choices in one box | `output-styles/on-the-go.md`, `rules/CLAUDE.md` | Agents joined choices in one box or left them in plain text, so there was nothing to click for the answer |
+
 ## 25 Dec 2026
 
 **The checklist mod can move steps and file them under headings.**
