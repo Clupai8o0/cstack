@@ -177,7 +177,7 @@ and "ring at my places", which `hooks/alerts.py` follows. Details: [docs/monocod
 | `scripts/sync-agents.py` | Generates each agent's `AGENTS.md` and links skills and hooks |
 | `scripts/build_index.py` | Rebuilds `skills/INDEX.md` |
 | `scripts/readme_charts.py` | Rebuilds the animated charts in `assets/`; its numbers are copied from `docs/bake-off.md`, so update both |
-| `output-styles/on-the-go.md` | Replies for reading on a phone: answer first, decisions as a checklist, recap at the end |
+| `output-styles/on-the-go.md` | Replies for reading on a phone: answer first, each decision with its choices as boxes to click, recap at the end |
 | `ui/` | Shared statusline and palette |
 | `bakeoff/` | Generic harness to run your own model bake-off on your repo's history |
 | `examples/` | `model-policy`, `guardrails`, `stacks`, `alerts`, builder pools (`route-balance`), paused routes and Claude `settings` hooks to start from; `launchd/` jobs (above) |

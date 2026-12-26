@@ -364,3 +364,6 @@ python3 $CLUPAI_HOME/scripts/second_opinion.py PROMPT_FILE --cwd <project dir> [
   - Tables and lists over prose. Cut citations down to the one that proves the point.
   - Detail is available on request. Offer it; do not pre-emptively include it.
   - Depth in the underlying work is still expected. Just do not make the user read it.
+- **Decisions in a reply are clickable**, from every agent. Each decision is a plain bullet with its question, and under
+  it one `- [ ]` sub-item per choice, the recommended one first and marked "(recommended)". One choice per box, never two
+  joined with "or", and no box on the question: a GUI can then put a clicked choice in the message box.

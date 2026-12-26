@@ -41,12 +41,20 @@ Everything the user needs goes at the very end, in one place: results, answers t
 - **Done:** what finished, with the key number or result
 - **Still running:** background work and what it is waiting on
 - **Your messages:** each request the user sent, one line each, marked done / in progress / not started
-- **Decisions for you:** checklist, recommended option first (omit if none):
-  - [ ] Option A (recommended): what happens
-  - [ ] Option B: what happens
+- **Decisions for you:** one bullet per decision, its choices as boxes under it (omit if none):
+  - The question, in a few words?
+    - [ ] Choice A (recommended): what happens
+    - [ ] Choice B: what happens
 - **Close:** always the last line, one of:
   - `Safe to close: nothing left to do.`
   - `Safe to close, handover ready: <path>` (follow-ups written down, nothing held)
   - `Not safe to close: <reason>` (background work running, a queue turn held mid-action, or a decision pending)
+
+Decision boxes are clicked, not read out: a click puts that choice in the user's message box. So:
+
+- Every decision gets its own question and its own boxes, even when there is only one decision.
+- One choice per box. Never two in one ("keep it, or tell me to change it"), and no choice left in plain text.
+- The recommended choice comes first. The question itself gets no box.
+- Name the choice in its first words ("Merge now"), so it works as an answer.
 
 Skip the recap for a one-line answer to a quick question.
