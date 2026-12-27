@@ -2,6 +2,14 @@
 
 What changed in this public copy, newest first. The private layer it is exported from may have had a change earlier.
 
+## 28 Dec 2026
+
+**The model picker reads the client seat's new name.**
+
+| What | Where | Why |
+|---|---|---|
+| A login marked `clientSeatOnly` counts as a client's own seat, like the older `clientOnly` | `scripts/route_policy.py` | The app that writes the usage file renamed the mark. Without this, a client's seat could pull other work onto itself |
+
 ## 26 Dec 2026
 
 **Every decision in a reply gets its own boxes to click.**

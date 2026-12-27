@@ -318,7 +318,9 @@ def _state_note(burn, burn_until, reserve, left, keep, now_ms):
 
 def _meter_only(reading):
     rid = reading.get('id')
-    return reading.get('clientOnly') is True or (isinstance(rid, str) and rid.startswith('meter-'))
+    # MonoCode builds before 28 Dec 2026 wrote the first name.
+    flagged = reading.get('clientOnly') is True or reading.get('clientSeatOnly') is True
+    return flagged or (isinstance(rid, str) and rid.startswith('meter-'))
 
 
 def route_state(entry, snapshot, now_ms=None, account=None):
