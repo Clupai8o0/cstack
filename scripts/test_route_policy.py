@@ -535,9 +535,9 @@ class OrderPoolTests(unittest.TestCase):
         state = route_policy.route_state('codex:gpt-6.3-astra', snap, NOW)
         self.assertFalse(state['burn'])
         self.assertEqual(state['id'], 'default')
-        flagged = dict(seat, id='account-x', clientOnly=True)
-        snap['meters']['codex'] = [usual, flagged]
-        self.assertFalse(route_policy.route_state('codex', snap, NOW)['burn'])
+        for flag in ('clientOnly', 'clientSeatOnly'):
+            snap['meters']['codex'] = [usual, dict(seat, id='account-x', **{flag: True})]
+            self.assertFalse(route_policy.route_state('codex', snap, NOW)['burn'])
 
     def test_reading_from_the_future_is_unknown(self):
         ahead = _reading(reading_id='default', used=20, resets_in_ms=10 * HOUR, window_minutes=10080, headroom=80)
