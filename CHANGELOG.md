@@ -4,6 +4,12 @@ What changed in this public copy, newest first. The private layer it is exported
 
 ## 28 Dec 2026
 
+**The Cursor and Grok pause has ended.**
+
+| What | Where | Why |
+|---|---|---|
+| The `cursor` and `grok` lines are gone from the example | `examples/paused-routes.example.json` | Their plans reset on 28 Dec at 8:16 pm, the time the pause was set to end |
+
 **The model picker reads the client seat's new name.**
 
 | What | Where | Why |
