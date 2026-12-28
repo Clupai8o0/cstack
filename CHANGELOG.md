@@ -10,6 +10,13 @@ What changed in this public copy, newest first. The private layer it is exported
 |---|---|---|
 | A login marked `clientSeatOnly` counts as a client's own seat, like the older `clientOnly` | `scripts/route_policy.py` | The app that writes the usage file renamed the mark. Without this, a client's seat could pull other work onto itself |
 
+**The Chrome hook opens the right profile again.**
+
+| What | Where | Why |
+|---|---|---|
+| A headless Chrome no longer counts as "Chrome is open" | `hooks/chrome_profile.py` | One left behind by a test run hid that the person's own Chrome was closed, so the hook never opened it |
+| The "not connected" reply is recognised up to 1,000 characters | `hooks/chrome_profile.py` | Claude Code 2.1.358 sends a longer message, past the old limit of 400, so the hook ignored it |
+
 ## 26 Dec 2026
 
 **Every decision in a reply gets its own boxes to click.**

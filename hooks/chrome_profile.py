@@ -38,6 +38,8 @@ NOT_CONNECTED = re.compile(r"No browser responded|Chrome can't be reached|isn't 
                            r"|extension is not connected|No Chrome extension connected|Bridge not connected"
                            r"|Make sure Chrome is open", re.I)
 
+MAX_REPLY = 1000   # the message was about 500 characters in Claude Code 2.1.358, up from under 400
+
 
 def load_config():
     cfg = dict(DEFAULTS)
@@ -90,9 +92,19 @@ def profile_args(profile):
     return None
 
 
+def real_chrome(commands):
+    """True when a listed Chrome is one the user can see. A test run's headless Chrome has no extension, and one left
+    behind (28 Dec 2026: two, for two days) made Chrome look open while the user's own was closed."""
+    return any(re.search(r'/Google Chrome( |$)', c) and '--headless' not in c for c in commands)
+
+
 def chrome_running():
     try:
-        return subprocess.run(['pgrep', '-x', 'Google Chrome'], capture_output=True).returncode == 0
+        pids = subprocess.run(['pgrep', '-x', 'Google Chrome'], capture_output=True, text=True).stdout.split()
+        if not pids:
+            return False
+        ps = subprocess.run(['ps', '-ww', '-o', 'command=', '-p', ','.join(pids)], capture_output=True, text=True)
+        return real_chrome(ps.stdout.splitlines())
     except OSError:
         return True   # cannot tell: leave it to the reply check
 
@@ -154,7 +166,7 @@ def not_connected(data):
     long or has it further in, so it never counts."""
     for part in (data.get('error'), data.get('tool_response'), data.get('tool_result')):
         t = '\n'.join(reply_texts(part)).strip()   # the whole reply, so a long page with a short quoting block fails
-        if len(t) <= 400 and NOT_CONNECTED.search(t[:200]):
+        if len(t) <= MAX_REPLY and NOT_CONNECTED.search(t[:200]):
             return True
     return False
 
@@ -240,6 +252,15 @@ def cmd_selftest():
         assert not_connected({'error': msg})
         assert not_connected({'tool_response': {'content': [{'type': 'text', 'text': msg}], 'isError': True}})
         assert not_connected({'tool_response': [{'type': 'text', 'text': 'Browser extension is not connected.'}]})
+        long = ('Browser extension is not connected. Please ensure the Claude browser extension is installed and running '
+                '(https://claude.ai/chrome), and that you are logged into claude.ai with the same account as Claude Code. '
+                'If this is your first time connecting to Chrome, you may need to restart Chrome for the installation to '
+                'take effect. If you continue to experience issues, please report a bug: '
+                'https://github.com/anthropics/claude-code/issues/new?labels=bug,claude-in-chrome')   # 2.1.358
+        assert len(long) > 400 and not_connected({'tool_response': [{'type': 'text', 'text': long}]})
+        app = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+        assert real_chrome([app]) and real_chrome([app + ' --headless=new', app + ' --profile-directory=Default'])
+        assert not real_chrome([app + ' --headless=new --no-first-run']) and not real_chrome([])
         assert not not_connected({'tool_response': [{'type': 'text', 'text': 'Navigated to https://example.com'}]})
         page = 'Troubleshooting guide. ' * 12 + msg   # a page that quotes the message is not a failure
         assert not not_connected({'tool_response': [{'type': 'text', 'text': page}]})
