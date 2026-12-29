@@ -135,7 +135,7 @@ def codex_effort(payload):
             v = v.get('level')
         if _effort(v):
             return _effort(v)
-    path = next((payload.get(k) for k in ('transcript_path', 'rolloutPath', 'rollout_path')
+    path = next((payload.get(k) for k in ('transcript_path', 'transcriptPath', 'rolloutPath', 'rollout_path')
                  if isinstance(payload.get(k), str) and payload.get(k)), None)
     if path:
         # the rollout's latest turn_context records the effort the session really runs at, including a
@@ -737,7 +737,7 @@ def session_start():
 def codex_app_chat(payload):
     """True when this Codex thread is a chat the app itself drives. `codex exec` runs and subagents started from a chat
     inherit MONOCODE_EFFORT_AUTO, but nobody raises their effort or sends them on, so they must not stop on the line."""
-    path = next((payload.get(k) for k in ('transcript_path', 'rolloutPath', 'rollout_path')
+    path = next((payload.get(k) for k in ('transcript_path', 'transcriptPath', 'rolloutPath', 'rollout_path')
                  if isinstance(payload.get(k), str) and payload.get(k)), None)
     try:
         with open(path or '', encoding='utf-8', errors='replace') as f:
