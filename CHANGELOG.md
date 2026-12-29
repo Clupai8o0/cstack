@@ -2,6 +2,16 @@
 
 What changed in this public copy, newest first. The private layer it is exported from may have had a change earlier.
 
+## 29 Dec 2026
+
+**Codex chats can change their own effort, and nested Codex runs no longer stop on the effort line.**
+
+| What | Where | Why |
+|---|---|---|
+| With `MONOCODE_EFFORT_AUTO=1`, only a Codex thread the app itself drives is told to stop and wait for a raise. `codex exec` runs and subagents started from a chat carry on | `hooks/agent_hook.py` | They inherit the switch, but nobody raises them or sends them on, so a review could come back as one effort line and nothing else |
+| Codex's `ultra` level counts as the top of the effort ladder | `hooks/agent_hook.py` | It was unknown, so the gate reported an older level |
+| A test for both | `tests/test_codex_effort_gate.py` | |
+
 ## 28 Dec 2026
 
 **The Cursor and Grok pause has ended.**

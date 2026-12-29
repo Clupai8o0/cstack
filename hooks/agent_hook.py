@@ -92,7 +92,7 @@ ALIASES = {
 }
 # Codex names its shell tool differently from Claude's Bash, and its edit tool is apply_patch.
 HEAVY_TOOLS = {'Bash', 'Agent', 'Task', 'Workflow'}  # what memory_guard.py pretool is wired for in Claude Code
-EFFORT_MAP = {'minimal': 'low', 'none': 'low', 'xhigh': 'xhigh', 'max': 'max'}  # Codex ladder -> effort_gate ladder
+EFFORT_MAP = {'minimal': 'low', 'none': 'low', 'xhigh': 'xhigh', 'max': 'max', 'ultra': 'max'}  # Codex ladder -> effort_gate ladder
 PATCH_FILE = re.compile(r'^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$', re.M)  # apply_patch envelope
 MAX_PATCH_FILES = 64   # above this the call is refused rather than partly checked
 TOOL_NAMES = {'shell': 'Bash', 'local_shell': 'Bash', 'exec_command': 'Bash', 'bash': 'Bash',
@@ -117,7 +117,7 @@ def read_payload():
     return data if isinstance(data, dict) else {}
 
 
-CODEX_EFFORTS = ('minimal', 'none', 'low', 'medium', 'high', 'xhigh', 'max')
+CODEX_EFFORTS = ('minimal', 'none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra')
 
 
 def _effort(v):
@@ -734,8 +734,24 @@ def session_start():
     return emit_context('SessionStart', start_parts(payload))
 
 
+def codex_app_chat(payload):
+    """True when this Codex thread is a chat the app itself drives. `codex exec` runs and subagents started from a chat
+    inherit MONOCODE_EFFORT_AUTO, but nobody raises their effort or sends them on, so they must not stop on the line."""
+    path = next((payload.get(k) for k in ('transcript_path', 'rolloutPath', 'rollout_path')
+                 if isinstance(payload.get(k), str) and payload.get(k)), None)
+    try:
+        with open(path or '', encoding='utf-8', errors='replace') as f:
+            meta = json.loads(f.readline()).get('payload') or {}
+        return meta.get('originator') == 'monocode' and meta.get('thread_source') != 'subagent' \
+            and not (isinstance(meta.get('source'), dict) and 'subagent' in meta['source'])
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def prompt():
-    payload = normalise(read_payload())
+    raw = read_payload()
+    app_chat = AGENTS[AGENT]['effort'] and codex_app_chat(raw)   # normalise drops the rollout path
+    payload = normalise(raw)
     rec = register(payload, 'busy')
     session_env(rec, payload)
     parts = []
@@ -756,6 +772,8 @@ def prompt():
         parts += start_parts(payload)  # kimi drops SessionStart output; the first prompt carries it
     out, err = '', ''
     if AGENTS[AGENT]['effort']:        # only Codex has a per-session effort to gate on
+        if not app_chat:
+            os.environ.pop('MONOCODE_EFFORT_AUTO', None)
         _, out, err = delegate('effort_gate.py', [], payload)
     if err:
         print(err, file=sys.stderr)

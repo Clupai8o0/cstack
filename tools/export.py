@@ -98,6 +98,7 @@ ALLOWLIST = [
     (SHARED, 'tests/support.py', 'tests/support.py'),
     (SHARED, 'tests/fixtures/claude-hooks.json', 'tests/fixtures/claude-hooks.json'),
     (SHARED, 'tests/test_claims_git.py', 'tests/test_claims_git.py'),
+    (SHARED, 'tests/test_codex_effort_gate.py', 'tests/test_codex_effort_gate.py'),
     (SHARED, 'tests/test_guardrails.py', 'tests/test_guardrails.py'),
     (SHARED, 'tests/test_hook_safety.py', 'tests/test_hook_safety.py'),
     (SHARED, 'tests/test_hook_smoke.py', 'tests/test_hook_smoke.py'),
