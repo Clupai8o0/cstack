@@ -30,6 +30,10 @@ class CodexEffortGate(Sandbox):
                 self.assertIn('REQUIRED FIRST LINE', out)
                 self.assertNotIn(stop, out)
 
+    def test_a_watched_parent_does_not_make_the_run_watched(self):
+        self.env['CLAUDE_CODE_SESSION_ATTENDED'] = '1'
+        self.assertIn('never stop', self.gate(dict(originator='codex_exec', source='exec')))
+
     def test_ultra_is_the_top_level(self):
         self.assertIn('Session effort is max', self.gate(dict(originator='monocode'), effort='ultra'))
 

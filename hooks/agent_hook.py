@@ -774,6 +774,7 @@ def prompt():
     if AGENTS[AGENT]['effort']:        # only Codex has a per-session effort to gate on
         if not app_chat:
             os.environ.pop('MONOCODE_EFFORT_AUTO', None)
+        os.environ.pop('CLAUDE_CODE_SESSION_ATTENDED', None)   # says a person watches the parent Claude, not this run
         _, out, err = delegate('effort_gate.py', [], payload)
     if err:
         print(err, file=sys.stderr)
