@@ -279,7 +279,7 @@ Who does what (from a bake-off on a production React Native + Firebase app; full
 | **Gemini 4** (`agy:gemini-4-neon-high`, `agy:gemini-4-carbon-high`) | Builders. Claude models on Antigravity draw on a separate quota |
 | **Cursor Composer 2.5** (`cursor:composer-2.5`) | Builder in every pool, on personal and notes folders |
 | **Grok 4.7** (`grok:grok-4.7`) | Extra reviewer on personal folders, risky changes only |
-| **DeepSeek V4 Flash** (`dsh:deepseek-flash`) | Paused (pay-per-token). When on: bulk worker and reviewer, always followed by a review pass. Never for factual prose: it made up an answer instead of saying "don't know" 96.5% of the time on a hallucination test |
+| **DeepSeek V4 Flash** (`dsh:deepseek-flash`) | Bulk worker, always followed by a review pass. Never a reviewer (31 Dec 2026). Never for factual prose: it made up an answer instead of saying "don't know" 96.5% of the time on a hallucination test |
 | **Kimi K3** (`kimi:kimi-k3`) | Paused. Backup only, for when DeepSeek is down |
 
 Dropped: DeepSeek V4 Pro, OpenCode Go and Zen.
@@ -310,8 +310,8 @@ python3 $CLUPAI_HOME/scripts/second_opinion.py PROMPT_FILE --cwd <project dir> [
   - Every change: `--ladder codex` (medium effort). Use `--codex-effort high` for client deliverables and risky
     changes: auth, security, database rules, payments, migrations or deletes, concurrency, a diff over ~300 lines.
   - Backend Sol wrote: an Opus 5.5 review at high effort replaces the Codex review.
-  - Extra passes: `codex:gpt-6.3-astra` on every folder Codex may see, plus `grok:grok-4.7` on personal ones for risky changes only
-    (and `dsh:deepseek-flash` on open and personal folders while it is unpaused).
+  - Extra passes: `codex:gpt-6.3-astra` on every folder Codex may see, plus `grok:grok-4.7` on personal ones for risky changes only.
+    Never DeepSeek: it builds but does not review (31 Dec 2026), and `--review` skips it.
   - Codex out of quota (it says so, not a guess): switch to the other Codex login first. If both are out: an Opus 5.5
     review subagent at high effort on every folder, plus Grok 4.7 on personal ones if the change is risky. Tell the user Codex was
     out. Database rules changes still need a second model and your own check.

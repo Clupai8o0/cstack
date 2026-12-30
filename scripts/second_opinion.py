@@ -484,6 +484,13 @@ def pause_rules():
             time.sleep(0.1)         # whoever is saving it may be halfway through: look once more
 
 
+def review_off(entry):
+    """The reason an entry may not review, or ''. DeepSeek builds but never reviews, on any route (owner, 31 Dec 2026)."""
+    if entry.partition(':')[0] == 'dsh' or 'deepseek' in entry.lower():
+        return 'DeepSeek is not used for reviews (owner, 31 Dec 2026); use codex, or an Opus review when Codex is out'
+    return ''
+
+
 def paused(entry):
     """The reason an entry is paused, or ''. No pause file pauses nothing. A broken one pauses every route: read as
     "nothing is paused", a stray comma would quietly switch the paid routes back on."""
@@ -1878,7 +1885,8 @@ def main():
         elif client_first or (caller_home is None and 'CODEX_HOME' in os.environ):
             os.environ.pop('CODEX_HOME', None)
         gate = f'skipped: possible secret at {secret}' if secret and entry.partition(':')[0] != 'codex' else ''
-        gate = (gate or paused(entry) or (dsh_gate() if entry.partition(':')[0] == 'dsh' else '')
+        gate = (gate or (review_off(entry) if a.review else '') or paused(entry)
+                or (dsh_gate() if entry.partition(':')[0] == 'dsh' else '')
                 or held_back(entry, snapshot))
         if gate:
             print(json.dumps(dict(provider=entry, ok=False, error=gate)), file=sys.stderr)

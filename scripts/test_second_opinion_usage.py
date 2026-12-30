@@ -129,6 +129,16 @@ class UsageSnapshotTests(unittest.TestCase):
                 self.assertIsNone(second_opinion.usage_snapshot())
 
 
+class ReviewOffTests(unittest.TestCase):
+    def test_deepseek_never_reviews_on_any_route(self):
+        for entry in ('dsh:deepseek-flash', 'dsh', 'opencode:openrouter/deepseek/deepseek-v4.1-flash'):
+            self.assertIn('not used for reviews', second_opinion.review_off(entry), entry)
+
+    def test_other_routes_still_review(self):
+        for entry in ('codex', 'codex:gpt-6.3-astra', 'grok:grok-4.7', 'vertex:gemini-4-neon'):
+            self.assertEqual(second_opinion.review_off(entry), '', entry)
+
+
 class HeldBackTests(unittest.TestCase):
     def test_cursor_over_share_returns_reason(self):
         snap = _snapshot(meters={

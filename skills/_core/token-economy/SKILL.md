@@ -108,13 +108,13 @@ real bugs, and a blind code-quality review; results in `docs/bake-off.md`):
 | GPT-6 Astra | `codex` (read-only runs are lean: no plugins or MCP, medium effort; `--codex-effort high` for client work) | **Reviews every code change, on the diff** (since 21 Oct; tiered 24 Sep-21 Oct), fast long runs | 10/10; 3-5x faster on long tasks; caught the only bug no one else found |
 | GPT-6.1 Sol | `codex:gpt-6.1-sol` (`--write` in a worktree) | **Backend coder** (owner, 3 Nov 2026; before that only when Claude quota was tight; GPT-6 Sol 29 Sep, switched to 6.1 on 11 Oct, owner's call), then an Opus 5.5 review at high effort | 10/10 in 46 min; cleanest code measured (19, vs Sonnet 5.5 low 27, Opus 5.5 31, DeepSeek Flash 43); only 3/17 in review, so not a reviewer; uses the Codex quota that already runs out mid-week |
 | GPT-6.1 Terra | `codex:gpt-6.1-terra` (`--write` in a worktree) | **Fast coder beside Sol** (personal/open folders; owner, 31 Oct 2026): pick it over Sol when speed matters more than the cleanest code, then a review pass. **Never a reviewer** | 10/10 in 12 min, the fastest full run; code quality 26 (Sol 19); 3-4/17 in review; 27% fewer input tokens than Sol; draws on the same Codex plan |
-| DeepSeek V4 Flash | `dsh:deepseek-flash` | **Default bulk worker**, China worker, cheap third reviewer. **Never for factual prose** (notes, summaries, research answers) | 10/10 for ~$1.50 total; best reviewer (9/17 bugs); code needs a review pass (more defects than Claude); answered wrong instead of "don't know" 96.5% of the time on AA-Omniscience (Opus 5.5 59%, Grok 4.7 29%; 28 Sep) |
+| DeepSeek V4 Flash | `dsh:deepseek-flash` | **Default bulk worker**, China worker. **Never for reviews** (owner, 31 Dec 2026). **Never for factual prose** (notes, summaries, research answers) | 10/10 for ~$1.50 total; best reviewer (9/17 bugs); code needs a review pass (more defects than Claude); answered wrong instead of "don't know" 96.5% of the time on AA-Omniscience (Opus 5.5 59%, Grok 4.7 29%; 28 Sep) |
 | Gemini 3.8 Flash (High) | `agy:gemini-3.8-flash-high` (pause lifted 18 Nov 2026) | Free fast drafts and short reads | 8/9 coding, 3-6 min each; 5/17 in review, some confident wrong claims |
 | Grok 4.7 | `grok:grok-4.7` (Grok Build, Grok plan quota; personal folders only) | **Extra reviewer on risky changes only** (owner, 25 Dec 2026) | 7/17 in review (Astra 5); 6/6 short coding via OpenRouter; slower than Astra, found no rules bugs |
 | Cursor Composer 2.5 | `cursor:composer-2.5` (Cursor Agent CLI on the Cursor plan; personal folders and the vault, Mac only) | **Last-resort coder** (owner, 5 Dec 2026: kept for the Grok bot; every pool lists it last at weight 0), then a review pass. GPT-6.3 Astra on Cursor needs bought credits (14 Dec 2026) | Not bake-off tested. One small fix took 52 s, and the sandbox held; not a reviewer until measured |
 | Kimi K3 | `kimi:kimi-k3` | **Backup only**, if DeepSeek is down (China) | 10/10 but slowest, ~10x Flash's cost, most defects in the quality review, 4/17 in review, nothing unique |
 
-Review trio: **DeepSeek Flash + Opus 5.5 + Astra** (Flash 9/17, Opus 5.5 8, Grok 4.7 7, Fable 6, Astra 5; together they cover every bug any reviewer found)
+Reviewers: **Opus 5.5 + Astra**, never DeepSeek (owner, 31 Dec 2026; it was in the trio until then). Bake-off scores: (Flash 9/17, Opus 5.5 8, Grok 4.7 7, Fable 6, Astra 5; together they cover every bug any reviewer found)
 Old trio, before Opus 5.5 and Grok 4.7 were tested: **Astra + Fable + DeepSeek Flash**; together they found every bug any reviewer found.
 Dropped: DeepSeek V4 Pro (7/10; its tool stopped partway twice), OpenCode Go (funds ran out in a day; use direct
 keys), OpenCode Zen, Haiku 4.5, MiniMax direct. **OpenRouter calls open models** (owner, 4 Dec 2026): GLM, Qwen, MiniMax,
@@ -178,12 +178,13 @@ Moonshot platform API (`api.moonshot.ai`, not `api.kimi.ai`), key in the keychai
 DeepSeek, Kimi, Mistral ...) and Grok go through OpenRouter instead, to build or review (owner, 4 Dec 2026): `opencode:openrouter/<vendor>/<model>`, key `OPENROUTER_API_KEY`. The benchmark rows above ran on Go.
 
 **Default ladders** (built into the script):
-- review or verification: `codex → dsh:deepseek-flash → kimi:kimi-k3` (bake-off 22 Sep: Flash found the most real bugs)
+- review: pass `--ladder codex`. When it is out, start an Opus 5.5 high-effort review subagent yourself; the script does not. Without `--ladder`, a review falls to Kimi when Kimi is unpaused. `--review` skips DeepSeek (owner, 31 Dec 2026)
+- other read-only questions: `codex → dsh:deepseek-flash → kimi:kimi-k3`
 - Acme reviews: Codex (`codex-3` first) plus `vertex:gemini-4-argon` (Gemini 4 Argon on Acme's GCP credits, Acme folders only, `--review` only)
 - **Every code change gets a Codex review (21 Oct 2026, owner's call; replaced the 24 Sep tiering)**, always on the diff:
   `second_opinion.py - --cwd REPO --review [--base BASE] --ladder codex` at medium effort; `--codex-effort high` for client
   deliverables and risky changes (auth, security, rules, payments, migrations or deletes, concurrency, >~300 lines).
-  Open and personal folders also get `dsh:deepseek-flash` (+ `grok:grok-4.7` on personal ones, risky changes only; owner, 25 Dec 2026) as extra passes.
+  Personal folders also get `grok:grok-4.7` on risky changes only (owner, 25 Dec 2026). Never DeepSeek (owner, 31 Dec 2026).
   Muse was dropped (owner, 26 Nov 2026; removed everywhere 4 Dec 2026).
   Codex out of quota (it says so): an Opus 5.5 high review subagent on every folder, plus Grok 4.7 on personal ones if the change is risky.
   Why the diff: in Sep 2026 Codex spent 352M input tokens in 14 interactive coding sessions and 267M in 302 MCP reviews

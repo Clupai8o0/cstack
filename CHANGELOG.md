@@ -2,6 +2,16 @@
 
 What changed in this public copy, newest first. The private layer it is exported from may have had a change earlier.
 
+## 31 Dec 2026
+
+**DeepSeek builds but no longer reviews.**
+
+| What | Where | Why |
+|---|---|---|
+| `--review` skips every DeepSeek route, through its own CLI or OpenRouter, and tries the next one | `scripts/second_opinion.py` | The owner does not want DeepSeek reviewing code. Builds (`--write`) are unchanged |
+| A test for it | `scripts/test_second_opinion_usage.py` | |
+| The reviewer lists name Opus 5.5 and Astra, plus Grok on risky changes | `rules/CLAUDE.md`, `skills/_core/token-economy/SKILL.md`, `agents/dsh/DELTA.md`, `docs/` | |
+
 ## 30 Dec 2026
 
 **A turn nobody sends on does its work, whatever the effort gate says.**
