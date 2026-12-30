@@ -136,9 +136,11 @@ def main():
         # MonoCode reads this line when the turn ends and sets the session to <needed>. On a raise it also sends
         # "Continue at <needed> effort." itself, so the work runs at the new level (src/fork/effortAsk in MonoCode).
         # No stop when the level is unknown, on MonoCode's own "Continue at" send (the raise already happened, or the
-        # model has no higher level; stopping again would leave the task stuck), or on an orchestration prompt, whose
-        # reply MonoCode parses as a proposal and never reads the line of.
-        can_stop = level in LADDER and not RESUME.search(text) and '<monocode_proposal>' not in text
+        # model has no higher level; stopping again would leave the task stuck), on an orchestration prompt, whose
+        # reply MonoCode parses as a proposal and never reads the line of, or on a turn MonoCode marks as one it will
+        # not send on (an automation, a plan build, a phone chat: src/features/sessions/model/effortNote.ts).
+        can_stop = (level in LADDER and not RESUME.search(text)
+                    and '<monocode_proposal>' not in text and '<monocode_effort>' not in text)
         stop = (f'If <needed> is higher than {level}, end your reply right after that line: no tool calls and no other '
                 'text. MonoCode raises the effort and sends "Continue at <needed> effort." at once, and you do the task '
                 'then. Otherwise state the line and continue; a lower level applies from the next message. '

@@ -4,6 +4,13 @@ What changed in this public copy, newest first. The private layer it is exported
 
 ## 30 Dec 2026
 
+**A turn nobody sends on does its work, whatever the effort gate says.**
+
+| What | Where | Why |
+|---|---|---|
+| With `MONOCODE_EFFORT_AUTO=1`, a prompt that carries a `<monocode_effort>` note is told to write the effort line and do the task now, not to stop and wait for a raise | `hooks/effort_gate.py` | The app marks automations, plan builds and phone chats this way. Nobody sends those on, so they stopped after one line and counted as done |
+| A test for it, with Claude and Codex | `tests/test_codex_effort_gate.py` | |
+
 **The DeepSeek pause has ended.**
 
 | What | Where | Why |
