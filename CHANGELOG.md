@@ -2,6 +2,14 @@
 
 What changed in this public copy, newest first. The private layer it is exported from may have had a change earlier.
 
+## 30 Dec 2026
+
+**The DeepSeek pause has ended.**
+
+| What | Where | Why |
+|---|---|---|
+| `dsh` is no longer in the example pause list; OpenRouter and Kimi still are | `examples/paused-routes.example.json` | The owner wants DeepSeek building and reviewing again |
+
 ## 29 Dec 2026
 
 **Codex chats can change their own effort, and nested Codex runs no longer stop on the effort line.**
