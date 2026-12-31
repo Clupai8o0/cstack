@@ -12,6 +12,14 @@ What changed in this public copy, newest first. The private layer it is exported
 | A test for it | `scripts/test_second_opinion_usage.py` | |
 | The reviewer lists name Opus 5.5 and Astra, plus Grok on risky changes | `rules/CLAUDE.md`, `skills/_core/token-economy/SKILL.md`, `agents/dsh/DELTA.md`, `docs/` | |
 
+**The DeepSeek cost report counts every paid call.**
+
+| What | Where | Why |
+|---|---|---|
+| Shortening a long chat counts as a paid call | `scripts/dsh_cost.py` | DeepSeek charges for it, but it is logged on its own kind of line, so the report came out too low |
+| Calls copied into a forked chat's log count once | `scripts/dsh_cost.py` | A fork starts with a copy of its parent's log |
+| One odd log line is skipped instead of ending the report, and only a real line break ends a line | `scripts/dsh_cost.py` | One bad value lost the whole report |
+
 ## 30 Dec 2026
 
 **A turn nobody sends on does its work, whatever the effort gate says.**

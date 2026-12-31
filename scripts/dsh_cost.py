@@ -202,6 +202,10 @@ def _model_of(data):
     return model or DEFAULT_MODEL
 
 
+# Log lines that each stand for one paid request. Shortening a long chat is a request too, logged as a summary.
+BILLED_LINES = ("assistant/message", "compaction/summary")
+
+
 def _read_calls(path):
     try:
         r = subprocess.run(["zstd", "-dc", str(path)], capture_output=True)
@@ -211,45 +215,52 @@ def _read_calls(path):
         return []
     seen = set()
     calls = []
-    for line in r.stdout.decode("utf-8", "replace").splitlines():
+    # only "\n" ends a line: splitlines() would also cut a text holding a raw U+2028 in half
+    for line in r.stdout.decode("utf-8", "replace").split("\n"):
         try:
-            obj = json.loads(line)
-        except Exception:
+            call = _call_of(json.loads(line), seen)
+        except Exception:  # one odd line must not lose the whole report
             continue
-        if not isinstance(obj, dict) or obj.get("type") != "assistant/message":
-            continue
-        data = obj.get("data") or {}
-        key = (data.get("turn"), data.get("step"))
-        if key in seen:
-            continue
-        seen.add(key)
-        u = _usage_of(data)
-        if not u:
-            continue
-        try:
-            t = datetime.fromtimestamp(obj["time"] / 1000, UTC)
-        except Exception:
-            continue
-        calls.append({
-            "t": t, "model": _model_of(data),
-            "miss": int(u.get("inputTokens") or 0), "hit": int(u.get("cacheReadTokens") or 0),
-            "out": int(u.get("outputTokens") or 0), "reason": int(u.get("reasoningTokens") or 0),
-        })
+        if call:
+            calls.append(call)
     return calls
+
+
+def _call_of(obj, seen):
+    """The paid request one log line stands for, or None. Raises on a line with odd values."""
+    if not isinstance(obj, dict) or obj.get("type") not in BILLED_LINES:
+        return None
+    data = obj.get("data") or {}
+    # a summary has no turn or step, only its own id
+    key = ((obj["type"], data.get("compactionId")) if obj["type"] == "compaction/summary"
+           else (data.get("turn"), data.get("step")))
+    if key in seen:
+        return None
+    seen.add(key)
+    u = _usage_of(data)
+    if not u:
+        return None
+    return {
+        "id": (obj["time"], key), "t": datetime.fromtimestamp(obj["time"] / 1000, UTC), "model": str(_model_of(data)),
+        "miss": int(u.get("inputTokens") or 0), "hit": int(u.get("cacheReadTokens") or 0),
+        "out": int(u.get("outputTokens") or 0), "reason": int(u.get("reasoningTokens") or 0),
+    }
 
 
 def collect(days):
     """All calls in the last `days` days, from SESSIONS_DIR."""
     start = datetime.now(UTC) - timedelta(days=days)
-    out = []
+    out = {}  # a forked chat's log starts with a copy of its parent's lines, which must count once
     for path in Path(SESSIONS_DIR).glob("*/*/session.v3.jsonl.zstd"):
         try:
             if path.stat().st_mtime < start.timestamp():
                 continue
         except OSError:
             continue
-        out.extend(c for c in _read_calls(path) if c["t"] >= start)
-    return out
+        for c in _read_calls(path):
+            if c["t"] >= start:
+                out.setdefault((c["id"], c["miss"], c["hit"], c["out"]), c)
+    return list(out.values())
 
 
 def _period(t, by):
