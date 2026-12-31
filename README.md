@@ -222,7 +222,7 @@ export CLUPAI_HOME=~/clupai        # add to your shell profile
 | Gemini 4 Neon, Carbon | `agy:gemini-4-neon-high`, `agy:gemini-4-carbon-high` | Builders in the pools (Antigravity plan); Claude models on Antigravity use a separate quota |
 | Cursor Composer 2.5 | `cursor:composer-2.5` | Builder in every pool, on personal folders (Cursor plan) |
 | Grok 4.7 (Grok Build) | `grok:grok-4.7` | Extra reviewer on personal folders, risky changes only; Grok plan quota |
-| DeepSeek V4 Flash | `dsh:deepseek-flash` | Bulk worker, pay-per-token; always follow its code with a review; never a reviewer (31 Dec 2026); never for factual prose |
+| DeepSeek V4 Flash | `dsh:deepseek-flash` | Paused since 1 Jan 2027: runs only when the owner asks for it by name; always follow its code with a review; never for factual prose |
 | Kimi K3 | `kimi:kimi-k3` | Paused. Backup if DeepSeek is down |
 
 Builders are grouped in pools (`pool:frontend`, `pool:backend`, `pool:bulk`); each pool tries the plan used least this

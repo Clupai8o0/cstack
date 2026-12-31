@@ -2,6 +2,15 @@
 
 What changed in this public copy, newest first. The private layer it is exported from may have had a change earlier.
 
+## 1 Jan 2027
+
+**DeepSeek is off unless the owner asks for it by name.**
+
+| What | Where | Why |
+|---|---|---|
+| `dsh` is on the paused list, so builds, reviews and pools skip it | `examples/paused-routes.example.json` | The owner wants to choose when DeepSeek runs. `SECOND_OPINION_UNPAUSE=1` allows one run |
+| The builder tables name Codex, Antigravity, Cursor and Grok only | `skills/_core/token-economy/SKILL.md`, `docs/bake-off.md`, `README.md` | |
+
 ## 31 Dec 2026
 
 **DeepSeek builds but no longer reviews.**

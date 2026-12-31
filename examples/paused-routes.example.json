@@ -3,6 +3,7 @@
   "paused": {
     "muse": "dropped by the owner (26 Nov 2026): not using Muse any more. Use Codex or Antigravity instead",
     "opencode": "dropped by the owner (17 Dec 2026): pay-per-token credit runs out too fast; use subscription models only (Codex, Antigravity, Cursor, Grok, Claude)",
-    "kimi": "dropped by the owner (17 Dec 2026): pay-per-token credit runs out too fast; use subscription models only (Codex, Antigravity, Cursor, Grok, Claude)"
+    "kimi": "dropped by the owner (17 Dec 2026): pay-per-token credit runs out too fast; use subscription models only (Codex, Antigravity, Cursor, Grok, Claude)",
+    "dsh": "owner, 1 Jan 2027: no DeepSeek for building or reviews. Only when the owner explicitly asks for it (then SECOND_OPINION_UNPAUSE=1 for that one run); use Codex, Antigravity, Cursor, Grok or Claude instead"
   }
 }

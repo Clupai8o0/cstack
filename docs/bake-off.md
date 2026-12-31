@@ -15,7 +15,7 @@ All work came from the git history of a production React Native + Firebase app. 
 | Opus 5 | Claude Code | Fallback if 5.5 is unavailable | 10/10, $20.60 |
 | GPT-6 Astra | `codex` | **Reviews every code change** (since 21 Oct) | Fastest coder; found 1 bug no one else did; costs almost no Claude usage |
 | GPT-6.1 Sol | `codex:gpt-6.1-sol` | Coder when Claude quota is tight (personal and open folders), then a review pass | 10/10, cleanest code measured (19); 3 of 17 in review, so not a reviewer |
-| DeepSeek V4 Flash | `dsh:deepseek-flash` | Bulk worker; always followed by a review; not a reviewer since 31 Dec 2026; never factual prose | 10/10 for ~$1.50; 9 of 17 review bugs; answered wrong instead of "don't know" 96.5% of the time on a public hallucination test |
+| DeepSeek V4 Flash | `dsh:deepseek-flash` | Paused since 1 Jan 2027, only when the owner asks for it; always followed by a review; never factual prose | 10/10 for ~$1.50; 9 of 17 review bugs; answered wrong instead of "don't know" 96.5% of the time on a public hallucination test |
 | Grok 4.7 | `grok:grok-4.7` | Extra reviewer on personal folders, risky changes only | 7 of 17 in review; 10/10 coding on the plan quota |
 | Gemini 3.8 Flash | `agy:<model>` | Free quick drafts and reads | 9/10, plan quota; 5 of 17 in review |
 | GLM-5.3, Grok 4.6, Qwen 3.8 Max, MiniMax M3 | `opencode:openrouter/...` | Second opinions; writing second drafts | See the full results |

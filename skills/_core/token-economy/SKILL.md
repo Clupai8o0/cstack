@@ -20,7 +20,7 @@ judged by Opus 5 and Codex. Full results: `docs/routing.md`.
 | Default for real work: audits, fixes, research, internal notes | `claude-opus-5-5`, **low** | 29 Sep: 10/10 app coding tasks, $8.22 (half of Opus 5.5 high), same code quality |
 | Any text a person reads (drafts, updates, reports), reviews, final judge | `claude-opus-5-5`, **high** | writing 8-9/10 with no invented facts; 9-10 of 17 review bugs. **At low effort Opus 5.5 invented cause-and-effect links in a mentor update (29 Sep)** |
 | Coding where a test or script decides pass/fail (**the default for this; see rule 1b**) | `claude-sonnet-5-5`, **low** | 29 Sep: 10/10 tasks, **$4.78** (58% of Opus 5.5 low), a bit faster, code quality as good. Not for reviews (6/17 bugs) or prose (invents links at low effort) |
-| Short, well-specified coding a test decides, and cheap extra review passes, on any folder (the Claude-only option where DeepSeek is not allowed) | `claude-haiku-5-5`, **low** (reviews: high) | 10 Oct: 10/10 tasks for **$1.44** (30% of Sonnet 5.5 low); reviews 5-9/17, about Sonnet's level, for ~$0.20 per 5. **Price goes up 5x once a prompt passes 100k tokens**, and it is slow on long tasks (30 min where Sonnet took 8), so keep its jobs short and tightly briefed. Not a main reviewer |
+| Short, well-specified coding a test decides, and cheap extra review passes, on any folder (the Claude-only option) | `claude-haiku-5-5`, **low** (reviews: high) | 10 Oct: 10/10 tasks for **$1.44** (30% of Sonnet 5.5 low); reviews 5-9/17, about Sonnet's level, for ~$0.20 per 5. **Price goes up 5x once a prompt passes 100k tokens**, and it is slow on long tasks (30 min where Sonnet took 8), so keep its jobs short and tightly briefed. Not a main reviewer |
 | One-line lookups | do it inline, no agent | every agent pays ~30-50k start-up tokens (~$0.15-0.30 on Opus) |
 
 Do not use for subagents: Opus 5/5.5 at xhigh/max (2.7x cost, no meaningful gain), Opus 4.8 (worse, 2.3x
@@ -91,8 +91,8 @@ live usage from MonoCode (`route_policy.py`): a plan that resets within 36 h wit
 plans behind pace get more work, and Cursor is skipped once it has used half its plan (finishing it costs the owner
 Grok). MonoCode also reports logins that are signed out or about to end, and broken setup: `--usage` lists them
 under "To fix", and a run prints a `fix_first` note when a route on its ladder is signed out. Tell the owner; a
-failed route may only need its sign-in back. Frontend is reviewed by Codex
-and DeepSeek (Grok on risky changes only); backend by Opus 5.5 high (plus Codex if it didn't write it). Sol being out
+failed route may only need its sign-in back. DeepSeek is paused
+for everything unless the owner asks for it by name (1 Jan 2027). Frontend is reviewed by Codex (Grok on risky changes only); backend by Opus 5.5 high (plus Codex if it didn't write it). Sol being out
 never sends backend to Opus there. Client folders (Acme): Claude and Codex only; if both Codex logins are out (in Acme every Codex run uses up the client seat `codex-3` first), Opus builds and an Opus
 high review stands in. **Don't wait on a quota date:** re-probe preferred routes (both Codex logins; `codex-3` is the client's seat, Acme only, tried first there) before each task and each fallback,
 and hourly in long work; move work and owed reviews back as soon as one answers.
@@ -108,7 +108,7 @@ real bugs, and a blind code-quality review; results in `docs/bake-off.md`):
 | GPT-6 Astra | `codex` (read-only runs are lean: no plugins or MCP, medium effort; `--codex-effort high` for client work) | **Reviews every code change, on the diff** (since 21 Oct; tiered 24 Sep-21 Oct), fast long runs | 10/10; 3-5x faster on long tasks; caught the only bug no one else found |
 | GPT-6.1 Sol | `codex:gpt-6.1-sol` (`--write` in a worktree) | **Backend coder** (owner, 3 Nov 2026; before that only when Claude quota was tight; GPT-6 Sol 29 Sep, switched to 6.1 on 11 Oct, owner's call), then an Opus 5.5 review at high effort | 10/10 in 46 min; cleanest code measured (19, vs Sonnet 5.5 low 27, Opus 5.5 31, DeepSeek Flash 43); only 3/17 in review, so not a reviewer; uses the Codex quota that already runs out mid-week |
 | GPT-6.1 Terra | `codex:gpt-6.1-terra` (`--write` in a worktree) | **Fast coder beside Sol** (personal/open folders; owner, 31 Oct 2026): pick it over Sol when speed matters more than the cleanest code, then a review pass. **Never a reviewer** | 10/10 in 12 min, the fastest full run; code quality 26 (Sol 19); 3-4/17 in review; 27% fewer input tokens than Sol; draws on the same Codex plan |
-| DeepSeek V4 Flash | `dsh:deepseek-flash` | **Default bulk worker**, China worker. **Never for reviews** (owner, 31 Dec 2026). **Never for factual prose** (notes, summaries, research answers) | 10/10 for ~$1.50 total; best reviewer (9/17 bugs); code needs a review pass (more defects than Claude); answered wrong instead of "don't know" 96.5% of the time on AA-Omniscience (Opus 5.5 59%, Grok 4.7 29%; 28 Sep) |
+| DeepSeek V4 Flash | `dsh:deepseek-flash` | **Paused since 1 Jan 2027: only when the owner asks for it by name**, with `SECOND_OPINION_UNPAUSE=1` for that run. Never for building or reviews otherwise. **Never for factual prose** (notes, summaries, research answers) | 10/10 for ~$1.50 total; best reviewer (9/17 bugs); code needs a review pass (more defects than Claude); answered wrong instead of "don't know" 96.5% of the time on AA-Omniscience (Opus 5.5 59%, Grok 4.7 29%; 28 Sep) |
 | Gemini 3.8 Flash (High) | `agy:gemini-3.8-flash-high` (pause lifted 18 Nov 2026) | Free fast drafts and short reads | 8/9 coding, 3-6 min each; 5/17 in review, some confident wrong claims |
 | Grok 4.7 | `grok:grok-4.7` (Grok Build, Grok plan quota; personal folders only) | **Extra reviewer on risky changes only** (owner, 25 Dec 2026) | 7/17 in review (Astra 5); 6/6 short coding via OpenRouter; slower than Astra, found no rules bugs |
 | Cursor Composer 2.5 | `cursor:composer-2.5` (Cursor Agent CLI on the Cursor plan; personal folders and the vault, Mac only) | **Last-resort coder** (owner, 5 Dec 2026: kept for the Grok bot; every pool lists it last at weight 0), then a review pass. GPT-6.3 Astra on Cursor needs bought credits (14 Dec 2026) | Not bake-off tested. One small fix took 52 s, and the sandbox held; not a reviewer until measured |
@@ -179,7 +179,7 @@ DeepSeek, Kimi, Mistral ...) and Grok go through OpenRouter instead, to build or
 
 **Default ladders** (built into the script):
 - review: pass `--ladder codex`. When it is out, start an Opus 5.5 high-effort review subagent yourself; the script does not. Without `--ladder`, a review falls to Kimi when Kimi is unpaused. `--review` skips DeepSeek (owner, 31 Dec 2026)
-- other read-only questions: `codex → dsh:deepseek-flash → kimi:kimi-k3`
+- other read-only questions: `codex`, then `grok:grok-4.7` or `agy:` where the folder allows it (DeepSeek and Kimi are paused)
 - Acme reviews: Codex (`codex-3` first) plus `vertex:gemini-4-argon` (Gemini 4 Argon on Acme's GCP credits, Acme folders only, `--review` only)
 - **Every code change gets a Codex review (21 Oct 2026, owner's call; replaced the 24 Sep tiering)**, always on the diff:
   `second_opinion.py - --cwd REPO --review [--base BASE] --ladder codex` at medium effort; `--codex-effort high` for client
@@ -189,7 +189,7 @@ DeepSeek, Kimi, Mistral ...) and Grok go through OpenRouter instead, to build or
   Codex out of quota (it says so): an Opus 5.5 high review subagent on every folder, plus Grok 4.7 on personal ones if the change is risky.
   Why the diff: in Sep 2026 Codex spent 352M input tokens in 14 interactive coding sessions and 267M in 302 MCP reviews
   (median 553k input, ~19k of it fixed overhead on every call); `--review` cuts exploration and the lean flags cut the overhead.
-- bulk or mechanical work (personal/open code): `dsh:deepseek-flash`, then a review pass (code or checks a test decides only; never factual prose); hard or long tasks: Opus 5.5, or Fable for the hardest; when Claude quota is tight and Codex has room, `codex:gpt-6.1-sol`, or `codex:gpt-6.1-terra` when speed matters more than the cleanest code (Kimi only if DeepSeek is down; open models on OpenRouter, e.g. `opencode:openrouter/z-ai/glm-5.4` or `qwen/qwen4-max`, after the plan routes)
+- bulk or mechanical work (personal/open code): `--ladder pool:bulk`, then a review pass (code or checks a test decides only; never factual prose); hard or long tasks: Opus 5.5, or Fable for the hardest; when Claude quota is tight and Codex has room, `codex:gpt-6.1-sol`, or `codex:gpt-6.1-terra` when speed matters more than the cleanest code (Kimi, DeepSeek and OpenRouter are paused; when unpaused, open models on OpenRouter, e.g. `opencode:openrouter/z-ai/glm-5.4` or `qwen/qwen4-max`, after the plan routes)
 - writing second draft (open/personal folders, pass with `--ladder`): `opencode:openrouter/z-ai/glm-5.3 →
   opencode:openrouter/x-ai/grok-4.6 → opencode:openrouter/qwen/qwen3.8-max-0902`, and Claude Opus 5.5 still writes the final text
 - Policy filters the ladder: confidential keeps Codex only, open adds dsh, kimi and OpenCode, personal adds Antigravity (Gemini), Grok Build (`grok`) and Cursor (`cursor`); the vault allows Codex, Grok, Antigravity and Cursor.
@@ -203,8 +203,8 @@ The policy comes from the folder: `$CLUPAI_HOME/model-policy.json`.
 | Policy | Folders | Coding by | Review by |
 |---|---|---|---|
 | confidential | client work, private notes, anything unlisted | Claude, Opus 5.5 low workers | Own tests + Codex on every change (Opus 5.5 high while Codex is out) |
-| open | open-source and study repos | Claude, or DeepSeek V4 Flash via `dsh` (or GPT-6.1 Sol via `codex:gpt-6.1-sol` or Terra via `codex:gpt-6.1-terra` when Claude quota is tight) in a disposable worktree (`--write`) | Codex on every change, plus DeepSeek V4 Flash |
-| personal | your own side projects and coursework | DeepSeek V4 Flash via `dsh`, Cursor via `cursor:composer-2.5` from the Mac (owner, 3 Nov 2026), or Antigravity from the Mac: `agy:claude-opus-5-5-high` or its Gemini models such as `agy:gemini-4-carbon-high` (owner, 31 Oct 2026; Gemini unpaused 18 Nov 2026; or GPT-6.1 Sol via `codex:gpt-6.1-sol` or Terra via `codex:gpt-6.1-terra` when Claude quota is tight) in a worktree; Claude runs the tests and reads the diff | Codex on every change, plus DeepSeek V4 Flash and Grok 4.7 (Grok stands in while Codex is out) |
+| open | open-source and study repos | Claude (or GPT-6.1 Sol via `codex:gpt-6.1-sol` or Terra via `codex:gpt-6.1-terra` when Claude quota is tight) in a disposable worktree (`--write`) | Codex on every change |
+| personal | your own side projects and coursework | Cursor via `cursor:composer-2.5` from the Mac (owner, 3 Nov 2026), or Antigravity from the Mac: `agy:claude-opus-5-5-high` or its Gemini models such as `agy:gemini-4-carbon-high` (owner, 31 Oct 2026; Gemini unpaused 18 Nov 2026; or GPT-6.1 Sol via `codex:gpt-6.1-sol` or Terra via `codex:gpt-6.1-terra` when Claude quota is tight) in a worktree; Claude runs the tests and reads the diff | Codex on every change, plus Grok 4.7 on risky changes (Grok stands in while Codex is out) |
 
 Coding benchmark (17 Sep 2026): a feature with 31 hidden tests plus 4 planted bugs with 29 tests, 2 runs each.
 
@@ -225,7 +225,7 @@ Coding benchmark (17 Sep 2026): a feature with 31 hidden tests plus 4 planted bu
 | Gemini 3.1 Pro | 100% | 100% | 0.99-1.00 (Google quota) | 310s |
 
 *List-price equivalent. Every coder passed these clearly specified tasks, so choose on price, speed and
-policy. For open projects: DeepSeek V4 Flash codes, Claude verifies. Code understanding (the PR review
+policy.  Code understanding (the PR review
 task) is where they differ: DeepSeek V4 Pro, GLM 5.3, Kimi K3 and Gemini 3.8 Flash scored 100%,
 Grok 4.6 88%. Outside models are 3-10x slower, so run them in parallel worktrees, not in line.
 
